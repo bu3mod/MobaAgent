@@ -8,7 +8,7 @@ import argparse, base64, datetime, hashlib, hmac, html, json, os, pathlib, queue
 import secrets, shutil, sqlite3, subprocess, sys, threading, time, urllib.parse, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.4.0"
+VERSION = "1.4.4"
 HOME = pathlib.Path(os.environ.get("MOBA_HOME", pathlib.Path(__file__).resolve().parent.parent / "agent_home"))
 CLIENT_DIR = pathlib.Path(__file__).resolve().parent.parent / "client"
 
@@ -17,7 +17,7 @@ DEFAULT_CONFIG = {
     "model": "qwen3.8:27b",
     "temperature": 0.6,
     "num_ctx": 32768,
-    "think": False,
+    "think": True,
     "approval_mode": "ask_dangerous",   # auto | ask_dangerous | ask_all
     "sandbox_backend": "bwrap",          # bwrap | docker | host
     "sandbox_network": True,
@@ -27,6 +27,7 @@ DEFAULT_CONFIG = {
     "timezone": "Asia/Tokyo",
     "agent_name": "MobaAgent",
     "avatar_emoji": "🤖",
+    "show_thinking": True,
     "feed_brief": "ユーザーのプロジェクトと目標に役立つ短い記事を書く。新しい視点、進捗の整理、次の一手を提案する。",
 }
 
@@ -454,7 +455,7 @@ def history(session, limit=60):
 
 def ollama_chat(messages, tools=True):
     payload = {"model": CONFIG["model"], "messages": messages, "stream": True,
-               "think": bool(CONFIG.get("think")),
+               "think": bool(CONFIG.get("think", True) or CONFIG.get("show_thinking", True)),
                "options": {"temperature": CONFIG.get("temperature", 0.6), "num_ctx": CONFIG.get("num_ctx", 32768)}}
     if tools: payload["tools"] = tool_schemas()
     req = urllib.request.Request(CONFIG["ollama_url"].rstrip("/") + "/api/chat",
@@ -466,6 +467,9 @@ def ollama_chat(messages, tools=True):
             if not line.strip(): continue
             chunk = json.loads(line)
             msg = chunk.get("message") or {}
+            if msg.get("thinking"):
+                emit("thinking", {"text": msg["thinking"],
+                                  "session": getattr(EVENT_SESSION, "id", None)})
             if msg.get("content"):
                 content += msg["content"]
                 emit("delta", {"text": msg["content"], "session": getattr(EVENT_SESSION, "id", None)})
