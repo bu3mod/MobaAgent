@@ -473,14 +473,18 @@ function toggleMic(){const SR=window.SpeechRecognition||window.webkitSpeechRecog
 function enableNotify(){if('Notification'in window)Notification.requestPermission().then(p=>toast('通知: '+p))}
 function connectEvents(){const es=new EventSource('/api/events');
  es.addEventListener('delta',e=>{const d=JSON.parse(e.data);
+  if(d.session&&d.session!==session)return;
   if(streaming){if(streaming.textContent==='…')streaming.textContent='';streaming.textContent+=d.text;
    $('messages').scrollTop=1e9}});
- es.addEventListener('tool_call',e=>{const d=JSON.parse(e.data);addMsg('tool','🔧 '+d.tool+' '+JSON.stringify(d.args).slice(0,300))});
- es.addEventListener('run_done',e=>{streaming=null;loadMessages();loadSessions()});
+ es.addEventListener('tool_call',e=>{const d=JSON.parse(e.data);
+  if(d.session&&d.session!==session)return;addMsg('tool','🔧 '+d.tool+' '+JSON.stringify(d.args).slice(0,300))});
+ es.addEventListener('run_done',e=>{const d=JSON.parse(e.data);loadSessions();
+  if(d.session&&d.session!==session)return;streaming=null;loadMessages()});
  es.addEventListener('approval',()=>{loadApprovals();toast('承認待ちがある')});
  es.addEventListener('approval_decided',loadApprovals);
  es.addEventListener('reminder_fired',e=>{const d=JSON.parse(e.data);toast('⏰ '+d.title);
-  if(Notification.permission==='granted')new Notification('⏰ '+d.title,{body:d.body||''});loadMessages()});
+  if(Notification.permission==='granted')new Notification('⏰ '+d.title,{body:d.body||''});
+  if(!d.session||d.session===session)loadMessages()});
  es.addEventListener('notify',e=>{const d=JSON.parse(e.data);
   if(Notification.permission==='granted')new Notification(d.title,{body:d.body||''})});
  es.addEventListener('feed_changed',()=>{if($('view-feed').classList.contains('active'))loadFeed()});

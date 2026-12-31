@@ -298,6 +298,12 @@ def tool_research(a):
             "note": "Synthesize an answer citing these source URLs."}
 
 DELEGATE_DEPTH = threading.local()
+EVENT_SESSION = threading.local()
+SESSION_LOCKS = {}
+SESSION_LOCKS_GUARD = threading.Lock()
+def session_lock(sid):
+    with SESSION_LOCKS_GUARD:
+        return SESSION_LOCKS.setdefault(sid, threading.Lock())
 def tool_delegate(a):
     """Subagent: run a nested agent in its own session and return its final answer."""
     depth = getattr(DELEGATE_DEPTH, "n", 0)
@@ -441,17 +447,27 @@ def ollama_chat(messages, tools=True):
             msg = chunk.get("message") or {}
             if msg.get("content"):
                 content += msg["content"]
-                emit("delta", {"text": msg["content"]})
+                emit("delta", {"text": msg["content"], "session": getattr(EVENT_SESSION, "id", None)})
             if msg.get("tool_calls"): tool_calls.extend(msg["tool_calls"])
             if chunk.get("done"): break
     return content, tool_calls
 
 def run_agent(session, user_text, run_id=None, attachments=None, record_user=True):
+    with session_lock(session):
+        return _run_agent_locked(session, user_text, run_id, attachments, record_user)
+
+def _run_agent_locked(session, user_text, run_id=None, attachments=None, record_user=True):
+    EVENT_SESSION.id = session
     run_id = run_id or uuid.uuid4().hex[:12]
     with DB_LOCK, db() as c:
         c.execute("INSERT OR REPLACE INTO runs VALUES(?,?,?,?,?)", (run_id, session, "running", time.time(), None))
     if record_user:
         add_message(session, "user", user_text)
+        with DB_LOCK, db() as c:
+            row = c.execute("SELECT title FROM sessions WHERE id=?", (session,)).fetchone()
+            if row and row["title"] in ("新しいチャット", "メイン", ""):
+                c.execute("UPDATE sessions SET title=? WHERE id=?",
+                          (user_text.strip().splitlines()[0][:40] or "新しいチャット", session))
     emit("run_started", {"run": run_id, "session": session})
     messages = [{"role": "system", "content": system_prompt()}] + history(session)
     if attachments:
@@ -485,7 +501,7 @@ def run_agent(session, user_text, run_id=None, attachments=None, record_user=Tru
                 if isinstance(args, str):
                     try: args = json.loads(args)
                     except Exception: args = {}
-                emit("tool_call", {"run": run_id, "tool": name, "args": args})
+                emit("tool_call", {"run": run_id, "session": session, "tool": name, "args": args})
                 if name not in TOOLS:
                     result = {"error": f"unknown tool {name}"}
                 elif needs_approval(name, args) and not wait_approval(run_id, name, args):
@@ -496,7 +512,7 @@ def run_agent(session, user_text, run_id=None, attachments=None, record_user=Tru
                         result = func(args, session) if name == "reminder_create" else func(args)
                     except Exception as e:
                         result = {"error": f"{type(e).__name__}: {e}"}
-                emit("tool_result", {"run": run_id, "tool": name,
+                emit("tool_result", {"run": run_id, "session": session, "tool": name,
                                      "result": json.dumps(result, ensure_ascii=False)[:4000]})
                 add_message(session, "tool", json.dumps({"tool": name, "args": args, "result": result},
                                                         ensure_ascii=False)[:20000])
