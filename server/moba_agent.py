@@ -523,14 +523,14 @@ class Handler(BaseHTTPRequestHandler):
                 with db() as c:
                     runs = [dict(r) for r in c.execute(
                         "SELECT r.*, s.title AS session_title FROM runs r "
-                        "LEFT JOIN sessions s ON s.id=r.session ORDER BY r.started DESC LIMIT 50")]
+                        "LEFT JOIN sessions s ON s.id=r.session ORDER BY r.created DESC LIMIT 50")]
                     out = []
                     for r in runs:
                         end = r["finished"] or time.time()
                         msgs = [dict(m) for m in c.execute(
                             "SELECT role, content, created FROM messages WHERE session=? "
                             "AND created>=? AND created<=? ORDER BY created",
-                            (r["session"], r["started"] - 1, end + 1))]
+                            (r["session"], r["created"] - 1, end + 1))]
                         user = next((m["content"] for m in msgs if m["role"] == "user"), "")
                         steps = []
                         for m in msgs:
@@ -546,7 +546,7 @@ class Handler(BaseHTTPRequestHandler):
                                       if m["role"] == "assistant"), "")
                         out.append({"id": r["id"], "session": r["session"],
                                     "session_title": r["session_title"] or "",
-                                    "state": r["state"], "started": r["started"],
+                                    "state": r["state"], "started": r["created"],
                                     "finished": r["finished"], "user": user[:300],
                                     "final": final[:300], "steps": steps})
                 return self.send_json({"runs": out,
