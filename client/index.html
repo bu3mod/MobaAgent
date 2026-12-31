@@ -14,15 +14,18 @@ body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-seri
 /* sidebar */
 #sidebar{width:300px;flex:none;background:var(--panel);border-right:1px solid var(--line);
  display:flex;flex-direction:column;padding:22px 14px 14px;z-index:30}
-#sidebar h1{font-size:26px;margin:2px 10px 20px;letter-spacing:-.3px}
+#sidebar h1{font-size:29px;margin:2px 10px 20px;letter-spacing:-.3px}
 .sec{color:var(--muted);font-size:13px;margin:18px 10px 6px}
-.navitem{display:flex;align-items:center;gap:14px;padding:11px 10px;border-radius:14px;cursor:pointer;font-size:16.5px}
+.navitem{display:flex;align-items:center;gap:15px;padding:12px 10px;border-radius:14px;cursor:pointer;font-size:18.5px}
 .navitem svg{width:25px;height:25px;flex:none}
 .navitem.active{background:var(--bubble);font-weight:600}
 .hr{border-top:1px solid var(--line);margin:16px 4px 2px}
 #sessions{flex:1;overflow-y:auto;margin-top:2px}
-.sess{padding:11px 12px;border-radius:16px;cursor:pointer;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sess{display:flex;align-items:center;gap:6px;padding:12px;border-radius:18px;cursor:pointer;font-size:16.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sess.active{background:var(--bubble);font-weight:600}
+.sess .ttl{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sess .del{flex:none;border:none;background:none;color:var(--muted);font-size:17px;cursor:pointer;padding:2px 6px;border-radius:50%}
+.sess .del:hover{color:var(--danger)}
 .sidefoot{display:flex;gap:10px;align-items:center;padding-top:10px}
 .circlebtn{width:46px;height:46px;flex:none;border-radius:50%;border:1px solid var(--line);background:var(--panel);
  color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--shadow)}
@@ -48,7 +51,7 @@ header{position:relative;display:flex;align-items:flex-start;justify-content:cen
 #messages{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:14px 2px}
 .msg{flex:none;max-width:92%;padding:14px 17px;border-radius:24px;white-space:pre-wrap;word-break:break-word;line-height:1.65;font-size:16px}
 .msg.assistant{align-self:flex-start;background:var(--bubble)}
-.msg.user{align-self:flex-end;background:var(--user)}
+.msg.user{align-self:flex-end;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow)}
 .msg.tool{align-self:flex-start;background:transparent;border:1px solid var(--line);color:var(--muted);
  font-size:12.5px;font-family:ui-monospace,monospace;border-radius:16px;padding:9px 13px;max-height:150px;overflow:auto}
 .composer{background:var(--panel);border:1px solid var(--line);border-radius:26px;box-shadow:var(--shadow);
@@ -113,7 +116,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
  <div class="sec">サイドチャット</div>
  <div id="sessions"></div>
  <div class="sidefoot">
-  <button class="circlebtn" title="通知" onclick="enableNotify()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 19a2 2 0 0 0 4 0"/></svg></button>
+  <button class="circlebtn" title="設定" onclick="show('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
   <input id="search" placeholder="検索" oninput="renderSessions()">
   <button class="circlebtn" title="新しいチャット" onclick="newSession()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
  </div>
@@ -123,7 +126,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
 <header>
  <button id="burger" class="circlebtn" onclick="toggleSidebar(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 8h16M4 16h16"/></svg></button>
  <div class="avatarwrap"><div class="avatar">🤖</div><div class="namepill">MobaAgent</div></div>
- <div class="headright"><button class="pillbtn" id="status" onclick="show('settings')">接続中…</button></div>
+ <div class="headright"><button class="pillbtn" id="status" title="設定" onclick="show('settings')">…</button></div>
 </header>
 
 <section id="view-chat" class="view active"><div class="inner">
@@ -132,7 +135,9 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
  <div class="composer">
   <textarea id="input" rows="1" placeholder="なんでも頼んで"></textarea>
   <div class="row"><button class="plusbtn" title="新しいチャット" onclick="newSession()">＋</button>
-  <button class="sendbtn" onclick="send()" title="送信">↑</button></div>
+  <div style="display:flex;align-items:center;gap:10px">
+  <button class="plusbtn" id="mic" title="音声入力" onclick="toggleMic()" style="font-size:21px">🎙</button>
+  <button class="sendbtn" onclick="send()" title="送信">↑</button></div></div>
  </div>
 </div></section>
 
@@ -210,8 +215,18 @@ function show(v){document.querySelectorAll('.navitem,#tabbar button').forEach(b=
 function renderSessions(){const q=($('search').value||'').toLowerCase();const box=$('sessions');box.innerHTML='';
  allSessions.filter(s=>!q||s.title.toLowerCase().includes(q)).forEach(s=>{
   const d=document.createElement('div');d.className='sess'+(s.id===session?' active':'');
-  d.textContent=s.title;d.title=s.title;
-  d.onclick=()=>{session=s.id;renderSessions();loadMessages();show('chat')};box.appendChild(d)})}
+  const ttl=document.createElement('span');ttl.className='ttl';ttl.textContent=s.title;ttl.title=s.title;
+  const del=document.createElement('button');del.className='del';del.textContent='✕';del.title='このチャットを削除';
+  del.onclick=async e=>{e.stopPropagation();
+   if(!confirm('「'+s.title+'」を削除する？'))return;
+   await api('/api/sessions/delete',{method:'POST',body:JSON.stringify({id:s.id})});
+   if(session===s.id){session=null;$('messages').innerHTML=''}
+   await loadSessions();toast('削除した')};
+  d.append(ttl,del);
+  d.onclick=()=>{session=s.id;renderSessions();loadMessages();show('chat')};
+  d.ondblclick=async()=>{const title=prompt('チャット名',s.title);if(!title)return;
+   await api('/api/sessions/rename',{method:'POST',body:JSON.stringify({id:s.id,title})});loadSessions()};
+  box.appendChild(d)})}
 async function loadSessions(){const d=await api('/api/sessions');allSessions=d.sessions;
  if(!session&&allSessions.length){session=allSessions[0].id;loadMessages()}
  renderSessions()}
@@ -284,7 +299,18 @@ async function importZip(){const f=$('import-file').files[0];if(!f){toast('ZIP�
   $('import-report').textContent=JSON.stringify(d.report,null,2);
   toast('インポート完了');loadSessions()}catch(e){$('import-report').textContent='失敗: '+e.message}}
 async function refreshStatus(){try{const h=await (await fetch('/api/health')).json();
- $('status').textContent=h.model}catch(e){$('status').textContent='未接続'}}
+ $('status').textContent='···  '+h.model}catch(e){$('status').textContent='未接続'}}
+let recog=null;
+function toggleMic(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){toast('このブラウザは音声入力に未対応');return}
+ if(recog){recog.stop();recog=null;$('mic').textContent='🎙';return}
+ recog=new SR();recog.lang='ja-JP';recog.continuous=true;recog.interimResults=true;
+ const base=$('input').value;
+ recog.onresult=e=>{let s='';for(const r of e.results)s+=r[0].transcript;
+  $('input').value=(base?base+' ':'')+s;autoGrow()};
+ recog.onend=()=>{recog=null;$('mic').textContent='🎙'};
+ recog.onerror=()=>{recog=null;$('mic').textContent='🎙';toast('音声入力エラー')};
+ recog.start();$('mic').textContent='⏹';toast('聞き取り中…もう一度押すと止まる')}
 function enableNotify(){if('Notification'in window)Notification.requestPermission().then(p=>toast('通知: '+p))}
 function connectEvents(){const es=new EventSource('/api/events');
  es.addEventListener('delta',e=>{const d=JSON.parse(e.data);

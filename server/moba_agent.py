@@ -559,6 +559,16 @@ class Handler(BaseHTTPRequestHandler):
                     c.execute("INSERT INTO sessions VALUES(?,?,?,?)",
                               (sid, data.get("title") or "新しいチャット", time.time(), time.time()))
                 return self.send_json({"id": sid})
+            if path == "/api/sessions/delete":
+                with DB_LOCK, db() as c:
+                    c.execute("DELETE FROM messages WHERE session=?", (data["id"],))
+                    cur = c.execute("DELETE FROM sessions WHERE id=?", (data["id"],))
+                return self.send_json({"ok": True, "deleted": cur.rowcount})
+            if path == "/api/sessions/rename":
+                with DB_LOCK, db() as c:
+                    c.execute("UPDATE sessions SET title=? WHERE id=?",
+                              (str(data.get("title") or "無題")[:120], data["id"]))
+                return self.send_json({"ok": True})
             if path == "/api/chat":
                 sid = data.get("session") or ensure_session("メイン")
                 run_id = uuid.uuid4().hex[:12]
