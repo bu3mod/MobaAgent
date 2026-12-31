@@ -58,7 +58,8 @@ if [ "${NO_SERVICE:-0}" != "1" ] && command -v systemctl >/dev/null && systemctl
   sed -e "s|%h/projects/MobaAgent|$DIR|g" -e "s|--port 8765|--port $PORT|" \
       "$DIR/deploy/moba-agent.service" > "$HOME/.config/systemd/user/moba-agent.service"
   systemctl --user daemon-reload
-  systemctl --user enable --now moba-agent
+  systemctl --user enable moba-agent
+  systemctl --user restart moba-agent
   sleep 3
   systemctl --user is-active moba-agent >/dev/null && echo "==> systemd user サービス起動済み (moba-agent)"
 else
