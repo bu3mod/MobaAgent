@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>MobaAgent</title><link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#111318">
+<style>
+:root{--bg:#111318;--panel:#1a1d24;--panel2:#22262f;--text:#eceef2;--muted:#9aa3b2;--accent:#4da3ff;--danger:#ff6b6b;--ok:#51cf66}
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--text);height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--panel);border-bottom:1px solid #2b303c}
+header b{font-size:17px}header .sub{color:var(--muted);font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+button{background:var(--panel2);color:var(--text);border:1px solid #333a48;border-radius:10px;padding:8px 12px;font-size:14px;cursor:pointer}
+button.primary{background:var(--accent);color:#fff;border:none}button.danger{background:var(--danger);color:#fff;border:none}
+nav{display:flex;gap:6px;padding:8px 12px;background:var(--panel);overflow-x:auto}
+nav button.active{background:var(--accent);color:#fff;border:none}
+main{flex:1;overflow:hidden;display:flex;flex-direction:column}
+.view{display:none;flex:1;overflow-y:auto;padding:14px;max-width:900px;width:100%;margin:0 auto}
+.view.active{display:flex;flex-direction:column}
+#sessions{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}
+#sessions button{white-space:nowrap}#sessions button.active{background:var(--accent);color:#fff;border:none}
+#messages{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-bottom:10px}
+.msg{max-width:88%;padding:10px 13px;border-radius:16px;white-space:pre-wrap;word-break:break-word;line-height:1.55;font-size:15px}
+.msg.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+.msg.assistant{align-self:flex-start;background:var(--panel2);border-bottom-left-radius:4px}
+.msg.tool{align-self:flex-start;background:#171a20;color:var(--muted);font-size:12px;font-family:ui-monospace,monospace;max-height:160px;overflow:auto}
+.composer{display:flex;gap:8px;padding:10px 0 2px}
+textarea,input,select{background:var(--panel2);color:var(--text);border:1px solid #333a48;border-radius:12px;padding:11px;font-size:15px;width:100%}
+.composer textarea{flex:1;resize:none;height:48px}
+.card{background:var(--panel);border:1px solid #2b303c;border-radius:14px;padding:13px;margin-bottom:10px}
+.card .row{display:flex;gap:8px;align-items:center}.card .grow{flex:1}.muted{color:var(--muted);font-size:13px}
+label{display:block;margin:12px 0 5px;color:var(--muted);font-size:13px}
+#login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;padding:20px;z-index:9}
+#login .box{width:min(420px,100%)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:#000c;padding:11px 16px;border-radius:12px;display:none;z-index:10;max-width:92%}
+pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
+</style></head><body>
+<div id="login"><div class="box"><h2>MobaAgent</h2>
+<p class="muted">サーバーの <code>agent_home/token.txt</code> のトークンを入力</p>
+<input id="token" type="password" placeholder="token"><p></p>
+<button class="primary" style="width:100%" onclick="login()">接続</button></div></div>
+
+<header><b>MobaAgent</b><span class="sub" id="status">接続中…</span>
+<button onclick="enableNotify()">通知</button></header>
+<nav>
+<button data-view="chat" class="active" onclick="show('chat')">チャット</button>
+<button data-view="reminders" onclick="show('reminders')">リマインダー</button>
+<button data-view="tasks" onclick="show('tasks')">タスク</button>
+<button data-view="files" onclick="show('files')">ファイル</button>
+<button data-view="settings" onclick="show('settings')">設定</button>
+</nav>
+<main>
+<section id="view-chat" class="view active">
+  <div id="sessions"></div><div id="messages"></div>
+  <div id="approvals"></div>
+  <div class="composer"><textarea id="input" placeholder="なんでも頼んで。実行・調査・リマインダー…"></textarea>
+  <button class="primary" onclick="send()">送信</button></div>
+</section>
+<section id="view-reminders" class="view">
+  <div class="card"><b>新規リマインダー / 定期実行</b>
+  <label>タイトル</label><input id="r-title">
+  <label>本文（定期実行kind=agentではプロンプト）</label><input id="r-body">
+  <label>いつ（+10m / +2h / 2026-12-31T19:00）</label><input id="r-when" placeholder="+10m">
+  <label>繰り返し</label><select id="r-repeat"><option value="none">なし</option><option value="daily">毎日</option>
+  <option value="weekly">毎週</option><option value="interval:3600">1時間ごと</option></select>
+  <label>種類</label><select id="r-kind"><option value="reminder">通知</option><option value="agent">AIに実行させる</option></select>
+  <p></p><button class="primary" onclick="addReminder()">作成</button></div>
+  <div id="reminder-list"></div>
+</section>
+<section id="view-tasks" class="view">
+  <div class="card"><div class="row"><input id="t-title" class="grow" placeholder="新しいタスク/目標">
+  <button class="primary" onclick="addTask()">追加</button></div></div><div id="task-list"></div>
+</section>
+<section id="view-files" class="view"><button onclick="loadFiles()">再読み込み</button><p></p><div id="file-list"></div>
+<pre id="file-view"></pre></section>
+<section id="view-settings" class="view">
+  <label>Ollama URL</label><input id="s-ollama_url">
+  <label>モデル（変更可能）</label><div class="row" style="display:flex;gap:8px"><select id="s-model" style="flex:1"></select>
+  <button onclick="loadModels()">一覧取得</button></div>
+  <label>温度</label><input id="s-temperature" type="number" step="0.1" min="0" max="2">
+  <label>コンテキスト長</label><input id="s-num_ctx" type="number" step="1024">
+  <label>思考モード</label><select id="s-think"><option value="false">オフ（速い）</option><option value="true">オン</option></select>
+  <label>承認モード</label><select id="s-approval_mode"><option value="auto">自動（全部実行）</option>
+  <option value="ask_dangerous">危険な操作だけ確認</option><option value="ask_all">変更系は全部確認</option></select>
+  <label>実行バックエンド</label><select id="s-sandbox_backend"><option value="bwrap">bubblewrapサンドボックス</option>
+  <option value="docker">Docker</option><option value="host">ホスト直接（注意）</option></select>
+  <label>サンドボックスのネットワーク</label><select id="s-sandbox_network"><option value="true">許可</option><option value="false">遮断</option></select>
+  <label>通知Webhook URL（任意・自分のリレー先）</label><input id="s-webhook_url" placeholder="https://…">
+  <p></p><button class="primary" onclick="saveSettings()">保存</button>
+  <button onclick="testOllama()">Ollama接続テスト</button>
+  <p class="muted" id="settings-note"></p>
+  <div class="card"><b>Museエクスポートのインポート</b>
+  <p class="muted">「Download your agent data」のZIP（または移行バックアップZIP）を選ぶと、記憶・チャット履歴・ワークスペースを自動判別して取り込む。秘密鍵類は除外、重複セッションはスキップ。</p>
+  <input id="import-file" type="file" accept=".zip,application/zip">
+  <p></p><button class="primary" onclick="importZip()">インポート</button>
+  <pre id="import-report"></pre></div>
+</section>
+</main><div id="toast"></div>
+<script>
+let session=null, streaming=null;
+const $=id=>document.getElementById(id);
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3500)}
+async function api(path,opts={}){const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opts});
+ if(r.status===401){$('login').style.display='flex';throw new Error('unauthorized')}
+ const d=await r.json(); if(!r.ok) throw new Error(d.error||r.status); return d}
+async function login(){try{await api('/api/login',{method:'POST',body:JSON.stringify({token:$('token').value.trim()})});
+ $('login').style.display='none';init()}catch(e){toast('トークンが違う')}}
+function show(v){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
+ document.querySelectorAll('.view').forEach(s=>s.classList.toggle('active',s.id==='view-'+v));
+ if(v==='reminders')loadReminders(); if(v==='tasks')loadTasks(); if(v==='files')loadFiles(); if(v==='settings')loadSettings()}
+async function loadSessions(){const d=await api('/api/sessions');const box=$('sessions');box.innerHTML='';
+ d.sessions.forEach(s=>{const b=document.createElement('button');b.textContent=s.title;
+  b.className=s.id===session?'active':'';b.onclick=()=>{session=s.id;loadSessions();loadMessages()};box.appendChild(b)});
+ const n=document.createElement('button');n.textContent='＋新規';n.onclick=async()=>{
+  const r=await api('/api/sessions',{method:'POST',body:JSON.stringify({})});session=r.id;loadSessions();loadMessages()};
+ box.appendChild(n); if(!session&&d.sessions.length){session=d.sessions[0].id;loadSessions();loadMessages()}}
+function addMsg(role,text){const d=document.createElement('div');d.className='msg '+role;d.textContent=text;
+ $('messages').appendChild(d);$('messages').scrollTop=1e9;return d}
+async function loadMessages(){if(!session)return;const d=await api('/api/messages?session='+session);
+ $('messages').innerHTML='';d.messages.forEach(m=>{if(m.role==='tool'){try{const t=JSON.parse(m.content);
+  addMsg('tool','🔧 '+t.tool+' '+JSON.stringify(t.args).slice(0,200))}catch(e){}}else addMsg(m.role,m.content)})}
+async function send(){const text=$('input').value.trim();if(!text)return;$('input').value='';
+ addMsg('user',text);streaming=addMsg('assistant','…');
+ await api('/api/chat',{method:'POST',body:JSON.stringify({session,text})})}
+$('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))send()});
+async function loadApprovals(){const d=await api('/api/approvals');const box=$('approvals');box.innerHTML='';
+ d.approvals.forEach(a=>{const c=document.createElement('div');c.className='card';
+  c.innerHTML='<b>承認待ち: '+a.tool+'</b><pre></pre><div class="row"><button class="primary">許可</button><button class="danger">拒否</button></div>';
+  c.querySelector('pre').textContent=a.args;
+  const[ok,ng]=c.querySelectorAll('button');
+  ok.onclick=()=>decide(a.id,true);ng.onclick=()=>decide(a.id,false);box.appendChild(c)})}
+async function decide(id,approve){await api('/api/approvals/decide',{method:'POST',body:JSON.stringify({id,approve})});loadApprovals()}
+async function loadReminders(){const d=await api('/api/reminders');$('reminder-list').innerHTML='';
+ d.reminders.forEach(r=>{const c=document.createElement('div');c.className='card';
+  c.innerHTML='<div class="row"><div class="grow"><b></b><div class="muted"></div></div><button>取消</button></div>';
+  c.querySelector('b').textContent=(r.kind==='agent'?'🤖 ':'⏰ ')+r.title;
+  c.querySelector('.muted').textContent=r.due_iso+' / '+r.repeat+' '+(r.body||'');
+  c.querySelector('button').onclick=async()=>{await api('/api/reminders/cancel',{method:'POST',body:JSON.stringify({id:r.id})});loadReminders()};
+  $('reminder-list').appendChild(c)})}
+async function addReminder(){await api('/api/reminders',{method:'POST',body:JSON.stringify({
+ title:$('r-title').value,body:$('r-body').value,when:$('r-when').value,repeat:$('r-repeat').value,kind:$('r-kind').value,session})});
+ toast('作成した');loadReminders()}
+async function loadTasks(){const d=await api('/api/tasks');$('task-list').innerHTML='';
+ d.tasks.forEach(t=>{const c=document.createElement('div');c.className='card';
+  c.innerHTML='<div class="row"><div class="grow"><b></b><div class="muted"></div></div><button></button></div>';
+  c.querySelector('b').textContent=t.title;c.querySelector('.muted').textContent=t.state+' '+(t.note||'');
+  const b=c.querySelector('button');b.textContent=t.state==='done'?'再開':'完了';
+  b.onclick=async()=>{await api('/api/tasks',{method:'POST',body:JSON.stringify({action:'update',id:t.id,state:t.state==='done'?'open':'done'})});loadTasks()};
+  $('task-list').appendChild(c)})}
+async function addTask(){await api('/api/tasks',{method:'POST',body:JSON.stringify({action:'create',title:$('t-title').value})});
+ $('t-title').value='';loadTasks()}
+async function loadFiles(){const d=await api('/api/files');$('file-list').innerHTML='';
+ d.items.filter(i=>!i.dir).slice(0,200).forEach(i=>{const c=document.createElement('div');c.className='card';
+  c.innerHTML='<div class="row"><span class="grow"></span><span class="muted"></span></div>';
+  c.querySelector('.grow').textContent=i.path;c.querySelector('.muted').textContent=i.bytes+' B';
+  c.onclick=async()=>{const f=await api('/api/file?path='+encodeURIComponent(i.path));$('file-view').textContent=f.content};
+  $('file-list').appendChild(c)})}
+let settings={};
+async function loadSettings(){const d=await api('/api/settings');settings=d.settings;
+ for(const k of['ollama_url','temperature','num_ctx','webhook_url'])$('s-'+k).value=settings[k]??'';
+ for(const k of['think','approval_mode','sandbox_backend','sandbox_network'])$('s-'+k).value=String(settings[k]);
+ await loadModels()}
+async function loadModels(){try{const d=await api('/api/models');const sel=$('s-model');sel.innerHTML='';
+ d.models.forEach(m=>{const o=document.createElement('option');o.value=o.textContent=m;sel.appendChild(o)});
+ sel.value=settings.model||d.current}catch(e){toast('モデル一覧取得失敗: '+e.message)}}
+async function saveSettings(){const body={ollama_url:$('s-ollama_url').value,model:$('s-model').value,
+ temperature:parseFloat($('s-temperature').value),num_ctx:parseInt($('s-num_ctx').value),
+ think:$('s-think').value==='true',approval_mode:$('s-approval_mode').value,
+ sandbox_backend:$('s-sandbox_backend').value,sandbox_network:$('s-sandbox_network').value==='true',
+ webhook_url:$('s-webhook_url').value};
+ const d=await api('/api/settings',{method:'POST',body:JSON.stringify(body)});settings=d.settings;
+ toast('保存した（モデル: '+settings.model+'）');refreshStatus()}
+async function testOllama(){try{const d=await api('/api/test-ollama',{method:'POST',body:'{}'});
+ toast(d.ok?'接続OK・モデル有り':'接続OKだがモデル無し')}catch(e){toast('接続失敗: '+e.message)}}
+async function importZip(){const f=$('import-file').files[0];if(!f){toast('ZIPを選んで');return}
+ $('import-report').textContent='インポート中…（大きいZIPは時間がかかる）';
+ try{const r=await fetch('/api/import',{method:'POST',headers:{'Content-Type':'application/zip'},body:f});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);
+  $('import-report').textContent=JSON.stringify(d.report,null,2);
+  toast('インポート完了');loadSessions()}catch(e){$('import-report').textContent='失敗: '+e.message}}
+async function refreshStatus(){try{const h=await (await fetch('/api/health')).json();
+ $('status').textContent=h.model+' / '+h.backend+(h.kvm?' / KVM有':' / KVM無')}catch(e){$('status').textContent='未接続'}}
+function enableNotify(){if('Notification'in window)Notification.requestPermission().then(p=>toast('通知: '+p))}
+function connectEvents(){const es=new EventSource('/api/events');
+ es.addEventListener('delta',e=>{const d=JSON.parse(e.data);
+  if(streaming){if(streaming.textContent==='…')streaming.textContent='';streaming.textContent+=d.text;
+   $('messages').scrollTop=1e9}});
+ es.addEventListener('tool_call',e=>{const d=JSON.parse(e.data);addMsg('tool','🔧 '+d.tool+' '+JSON.stringify(d.args).slice(0,300))});
+ es.addEventListener('run_done',e=>{streaming=null;loadMessages();loadSessions()});
+ es.addEventListener('approval',()=>{loadApprovals();toast('承認待ちがある')});
+ es.addEventListener('approval_decided',loadApprovals);
+ es.addEventListener('reminder_fired',e=>{const d=JSON.parse(e.data);toast('⏰ '+d.title);
+  if(Notification.permission==='granted')new Notification('⏰ '+d.title,{body:d.body||''});loadMessages()});
+ es.addEventListener('notify',e=>{const d=JSON.parse(e.data);
+  if(Notification.permission==='granted')new Notification(d.title,{body:d.body||''})});
+ es.addEventListener('reminders_changed',()=>{if($('view-reminders').classList.contains('active'))loadReminders()});
+ es.onerror=()=>{es.close();setTimeout(connectEvents,3000)}}
+async function init(){refreshStatus();try{await loadSessions();loadApprovals();connectEvents()}
+ catch(e){/* login shown */}}
+init();
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script></body></html>
