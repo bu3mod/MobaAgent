@@ -519,6 +519,38 @@ class Handler(BaseHTTPRequestHandler):
                     rows = [dict(r) for r in c.execute(
                         "SELECT * FROM messages WHERE session=? ORDER BY created", (sid,))]
                 return self.send_json({"messages": rows})
+            if path == "/api/activity":
+                with db() as c:
+                    runs = [dict(r) for r in c.execute(
+                        "SELECT r.*, s.title AS session_title FROM runs r "
+                        "LEFT JOIN sessions s ON s.id=r.session ORDER BY r.started DESC LIMIT 50")]
+                    out = []
+                    for r in runs:
+                        end = r["finished"] or time.time()
+                        msgs = [dict(m) for m in c.execute(
+                            "SELECT role, content, created FROM messages WHERE session=? "
+                            "AND created>=? AND created<=? ORDER BY created",
+                            (r["session"], r["started"] - 1, end + 1))]
+                        user = next((m["content"] for m in msgs if m["role"] == "user"), "")
+                        steps = []
+                        for m in msgs:
+                            if m["role"] != "tool": continue
+                            try: t = json.loads(m["content"])
+                            except Exception: continue
+                            res = t.get("result") or {}
+                            steps.append({"tool": t.get("tool", ""), "args": t.get("args") or {},
+                                          "ok": not (isinstance(res, dict) and res.get("error")),
+                                          "result": json.dumps(res, ensure_ascii=False)[:2000],
+                                          "created": m["created"]})
+                        final = next((m["content"] for m in reversed(msgs)
+                                      if m["role"] == "assistant"), "")
+                        out.append({"id": r["id"], "session": r["session"],
+                                    "session_title": r["session_title"] or "",
+                                    "state": r["state"], "started": r["started"],
+                                    "finished": r["finished"], "user": user[:300],
+                                    "final": final[:300], "steps": steps})
+                return self.send_json({"runs": out,
+                                       "running": any(r["state"] == "running" for r in out)})
             if path == "/api/reminders": return self.send_json(tool_reminder_list({}))
             if path == "/api/tasks": return self.send_json(tool_task({"action": "list"}))
             if path == "/api/approvals":

@@ -92,6 +92,50 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
  #tabbar button.active{background:var(--bubble)}
  .view{padding-bottom:4px}
 }
+#sheet{display:none;position:fixed;inset:0;background:rgba(90,95,102,.45);z-index:40}
+#sheet.open{display:block}
+.sheetcard{position:absolute;inset:26px 0 0;background:var(--bg);border-radius:30px 30px 0 0;
+ overflow-y:auto;padding:16px 20px 40px;max-width:860px;margin:0 auto}
+.sheethead{display:flex;justify-content:space-between}
+.bigavatar{width:118px;height:118px;border-radius:50%;margin:2px auto 10px;font-size:56px;
+ background:linear-gradient(160deg,#f3e2cf,#e7cdb2);display:flex;align-items:center;justify-content:center;
+ border:1px solid var(--line)}
+.sheetname{text-align:center;font-size:29px;font-weight:800}
+.sheetstatus{text-align:center;font-size:17px;margin:4px 0 20px}
+.sheettabs{display:flex;gap:2px;border:1px solid var(--line);border-radius:999px;padding:6px;background:var(--panel)}
+.sheettabs button{flex:1;border:none;background:none;color:var(--text);border-radius:999px;padding:10px 0;cursor:pointer;
+ display:flex;align-items:center;justify-content:center}
+.sheettabs button svg{width:25px;height:25px}
+.sheettabs button.active{background:var(--bubble)}
+.sheetsec{font-size:21px;font-weight:700;margin:26px 2px 8px}
+.runrow{display:flex;gap:14px;padding:15px 2px;cursor:pointer;align-items:flex-start}
+.runicon{width:54px;height:54px;flex:none;border-radius:50%;background:linear-gradient(150deg,#8d8fa8,#6d6f8c);
+ color:#e8e9f4;display:flex;align-items:center;justify-content:center;font-size:21px}
+.runtitle{font-size:18.5px;font-weight:700;line-height:1.4}
+.runsub{color:var(--muted);font-size:16px;line-height:1.5;margin-top:2px}
+.runtime{color:var(--muted);font-size:15px;margin-top:3px}
+.badge{display:inline-block;background:#17181c;color:#fff;border-radius:9px;padding:5px 13px;font-weight:700;font-size:15px}
+.badge.done{background:var(--bubble);color:var(--text)}
+.detailtitle{font-size:25px;font-weight:800;margin:14px 0 6px;line-height:1.4}
+.detailsub{font-size:18px;line-height:1.55}
+.mainlabel{font-weight:800;letter-spacing:.4px;margin:28px 0 6px;font-size:15.5px}
+.step{display:flex;gap:13px;padding:13px 0;cursor:pointer}
+.stepicon{flex:none;width:27px;height:27px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+ font-size:15px;font-weight:800;border:2px solid #22b45e;color:#22b45e;position:relative}
+.stepicon.bad{border-color:#e0483e;color:#e0483e}
+.stepicon.run{border-color:var(--muted);color:var(--muted)}
+.step:not(:last-child) .stepicon::after{content:"";position:absolute;top:29px;left:50%;height:52px;
+ border-left:2px dotted var(--line)}
+.stepbody{flex:1;min-width:0}
+.steptitle{font-weight:700;font-size:17px;line-height:1.45;color:#4a4d54}
+@media(prefers-color-scheme:dark){.steptitle{color:#c9ccd2}}
+.stepsub{color:var(--muted);font-size:15.5px;line-height:1.55;margin-top:3px;word-break:break-word}
+.stepresult{display:none;background:var(--bubble);border-radius:14px;padding:11px 13px;margin-top:8px;
+ font-family:ui-monospace,monospace;font-size:12.5px;white-space:pre-wrap;word-break:break-word;max-height:240px;overflow:auto}
+.step.open .stepresult{display:block}
+.chev{color:var(--muted);font-size:20px;flex:none}
+.sheetfoot{color:var(--muted);font-size:16.5px;margin-top:22px}
+.avatar{cursor:pointer}
 </style></head><body>
 <div id="login"><div class="box">
 <div class="avatar" style="margin:0 auto 8px">🤖</div>
@@ -125,7 +169,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
 <div id="main">
 <header>
  <button id="burger" class="circlebtn" onclick="toggleSidebar(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 8h16M4 16h16"/></svg></button>
- <div class="avatarwrap"><div class="avatar">🤖</div><div class="namepill">MobaAgent</div></div>
+ <div class="avatarwrap"><div class="avatar" title="アクティビティ" onclick="openSheet()">🤖</div><div class="namepill">MobaAgent</div></div>
  <div class="headright"><button class="pillbtn" id="status" title="設定" onclick="show('settings')">…</button></div>
 </header>
 
@@ -197,7 +241,29 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
  <button data-view="files" onclick="show('files')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button>
  <button data-view="settings" onclick="show('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
 </nav>
-</div></div><div id="toast"></div>
+</div></div><div id="sheet"><div class="sheetcard">
+ <div class="sheethead">
+  <button class="circlebtn" onclick="closeSheet()">✕</button>
+  <button class="circlebtn" title="URLをコピー" onclick="navigator.clipboard.writeText(location.href);toast('URLをコピーした')">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 15V4m0 0L8 8m4-4 4 4"/><path d="M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6"/></svg></button>
+ </div>
+ <div id="sheet-list">
+  <div class="bigavatar">🤖</div>
+  <div class="sheetname">MobaAgent</div>
+  <div class="sheetstatus" id="sheet-status">待機中です</div>
+  <div class="sheettabs">
+   <button class="active" title="アクティビティ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg></button>
+   <button title="承認" onclick="closeSheet();show('chat');loadApprovals()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg></button>
+   <button title="ライブラリ" onclick="closeSheet();show('files')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/></svg></button>
+   <button title="設定" onclick="closeSheet();show('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
+   <button title="リマインダー" onclick="closeSheet();show('reminders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m3 8 9 6 9-6"/></svg></button>
+  </div>
+  <div class="sheetsec">今日</div>
+  <div id="activity-list"></div>
+ </div>
+ <div id="sheet-detail" style="display:none"></div>
+</div></div>
+<div id="toast"></div>
 <script>
 let session=null, streaming=null, allSessions=[];
 const $=id=>document.getElementById(id);
@@ -328,6 +394,45 @@ function connectEvents(){const es=new EventSource('/api/events');
  es.onerror=()=>{es.close();setTimeout(connectEvents,3000)}}
 async function init(){refreshStatus();try{await loadSessions();loadApprovals();connectEvents()}
  catch(e){/* login shown */}}
+let activityRuns=[];
+function fmtTime(ts){const d=new Date(ts*1000);let h=d.getHours();const ap=h<12?'am':'pm';
+ h=h%12||12;return h+':'+String(d.getMinutes()).padStart(2,'0')+ap}
+function esc(s){const d=document.createElement('div');d.textContent=s||'';return d.innerHTML}
+async function openSheet(){$('sheet').classList.add('open');
+ $('sheet-detail').style.display='none';$('sheet-list').style.display='block';
+ try{const d=await api('/api/activity');activityRuns=d.runs;
+  $('sheet-status').textContent=d.running?'⌨ は応答中です':'待機中です';
+  const box=$('activity-list');box.innerHTML='';
+  if(!activityRuns.length)box.innerHTML='<p class="muted">まだ実行履歴がない</p>';
+  activityRuns.forEach((r,i)=>{const row=document.createElement('div');row.className='runrow';
+   row.innerHTML='<div class="runicon">⠿</div><div><div class="runtitle"></div>'+
+    '<div class="runsub"></div><div class="runtime"></div></div>';
+   row.querySelector('.runtitle').textContent=r.session_title||r.user||'実行';
+   row.querySelector('.runsub').textContent=(r.state==='running'?'処理中: ':'')+(r.user||r.final||'');
+   row.querySelector('.runtime').textContent=fmtTime(r.started);
+   row.onclick=()=>openRun(i);box.appendChild(row)})}
+ catch(e){toast('履歴取得失敗: '+e.message)}}
+function closeSheet(){$('sheet').classList.remove('open')}
+function openRun(i){const r=activityRuns[i];if(!r)return;
+ $('sheet-list').style.display='none';const d=$('sheet-detail');d.style.display='block';
+ const running=r.state==='running';
+ let html='<span class="badge'+(running?'':' done')+'">'+(running?'処理中':'完了')+'</span>'+
+  '<div class="detailtitle">'+esc(r.session_title||r.user||'実行')+'</div>'+
+  '<div class="detailsub">'+esc(r.user)+'</div>'+
+  '<div class="runtime">'+fmtTime(r.started)+'</div><div class="mainlabel">MAIN</div>';
+ if(!r.steps.length)html+='<p class="muted">ツール実行なし（会話のみ）</p>';
+ r.steps.forEach(s=>{const arg=Object.values(s.args||{}).map(v=>String(v)).join(' ').slice(0,140);
+  html+='<div class="step" onclick="this.classList.toggle(\'open\')">'+
+   '<div class="stepicon'+(s.ok?'':' bad')+'">'+(s.ok?'✓':'✕')+'</div>'+
+   '<div class="stepbody"><div class="steptitle">'+esc(s.tool)+'</div>'+
+   '<div class="stepsub">'+esc(arg)+'</div>'+
+   '<div class="stepresult">'+esc(s.result)+'</div></div><div class="chev">›</div></div>'});
+ if(r.final)html+='<div class="mainlabel">結果</div><div class="detailsub">'+esc(r.final)+'</div>';
+ html+='<div class="sheetfoot">⠿ '+(running?'進行中':'完了')+'</div>'+
+  '<p><button class="btn" onclick="openSheet()">← 一覧へ</button> '+
+  '<button class="btn" onclick="closeSheet();session=\''+r.session+'\';loadSessions();loadMessages();show(\'chat\')">このチャットを開く</button></p>';
+ d.innerHTML=html;d.scrollIntoView()}
+
 init();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>
