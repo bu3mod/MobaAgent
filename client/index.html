@@ -2,135 +2,242 @@
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>MobaAgent</title><link rel="manifest" href="manifest.webmanifest">
-<meta name="theme-color" content="#111318">
+<meta name="theme-color" content="#f7f7f8">
 <style>
-:root{--bg:#111318;--panel:#1a1d24;--panel2:#22262f;--text:#eceef2;--muted:#9aa3b2;--accent:#4da3ff;--danger:#ff6b6b;--ok:#51cf66}
-*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--text);height:100dvh;display:flex;flex-direction:column}
-header{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--panel);border-bottom:1px solid #2b303c}
-header b{font-size:17px}header .sub{color:var(--muted);font-size:12px;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-button{background:var(--panel2);color:var(--text);border:1px solid #333a48;border-radius:10px;padding:8px 12px;font-size:14px;cursor:pointer}
-button.primary{background:var(--accent);color:#fff;border:none}button.danger{background:var(--danger);color:#fff;border:none}
-nav{display:flex;gap:6px;padding:8px 12px;background:var(--panel);overflow-x:auto}
-nav button.active{background:var(--accent);color:#fff;border:none}
-main{flex:1;overflow:hidden;display:flex;flex-direction:column}
-.view{display:none;flex:1;overflow-y:auto;padding:14px;max-width:900px;width:100%;margin:0 auto}
+:root{--bg:#f7f7f8;--panel:#fff;--bubble:#f0f0f2;--user:#e8f1fc;--text:#17181c;--muted:#8a8f98;
+--line:#e6e7ea;--accent:#2f7fe0;--send:#a8d0f7;--danger:#d64545;--shadow:0 6px 24px rgba(20,24,32,.08)}
+@media(prefers-color-scheme:dark){:root{--bg:#141518;--panel:#1d1f23;--bubble:#26282e;--user:#22344a;
+--text:#f0f1f3;--muted:#9aa0a8;--line:#2c2f35;--shadow:0 6px 24px rgba(0,0,0,.35)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--text);height:100dvh;overflow:hidden}
+#app{display:flex;height:100dvh}
+/* sidebar */
+#sidebar{width:300px;flex:none;background:var(--panel);border-right:1px solid var(--line);
+ display:flex;flex-direction:column;padding:22px 14px 14px;z-index:30}
+#sidebar h1{font-size:26px;margin:2px 10px 20px;letter-spacing:-.3px}
+.sec{color:var(--muted);font-size:13px;margin:18px 10px 6px}
+.navitem{display:flex;align-items:center;gap:14px;padding:11px 10px;border-radius:14px;cursor:pointer;font-size:16.5px}
+.navitem svg{width:25px;height:25px;flex:none}
+.navitem.active{background:var(--bubble);font-weight:600}
+.hr{border-top:1px solid var(--line);margin:16px 4px 2px}
+#sessions{flex:1;overflow-y:auto;margin-top:2px}
+.sess{padding:11px 12px;border-radius:16px;cursor:pointer;font-size:15.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sess.active{background:var(--bubble);font-weight:600}
+.sidefoot{display:flex;gap:10px;align-items:center;padding-top:10px}
+.circlebtn{width:46px;height:46px;flex:none;border-radius:50%;border:1px solid var(--line);background:var(--panel);
+ color:var(--text);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:var(--shadow)}
+.circlebtn svg{width:22px;height:22px}
+#search{flex:1;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:12px 16px;
+ font-size:15px;color:var(--text);min-width:0;box-shadow:var(--shadow)}
+#scrim{display:none}
+/* main */
+#main{flex:1;display:flex;flex-direction:column;min-width:0}
+header{position:relative;display:flex;align-items:flex-start;justify-content:center;padding:10px 14px 4px;min-height:86px}
+#burger{position:absolute;left:14px;top:12px;display:none}
+.headright{position:absolute;right:14px;top:12px;display:flex;align-items:center;gap:8px}
+.pillbtn{border:1px solid var(--line);background:var(--panel);color:var(--text);border-radius:999px;
+ padding:10px 16px;font-size:13px;cursor:pointer;box-shadow:var(--shadow);max-width:180px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.avatarwrap{display:flex;flex-direction:column;align-items:center;gap:0}
+.avatar{width:58px;height:58px;border-radius:50%;background:linear-gradient(160deg,#f3e2cf,#e7cdb2);
+ display:flex;align-items:center;justify-content:center;font-size:27px;border:2px solid var(--panel);box-shadow:var(--shadow);z-index:1}
+.namepill{margin-top:-11px;background:var(--panel);border:1px solid var(--line);border-radius:999px;
+ padding:3px 16px;font-weight:700;font-size:14.5px;box-shadow:var(--shadow)}
+.view{display:none;flex:1;overflow-y:auto;padding:8px 16px 16px}
 .view.active{display:flex;flex-direction:column}
-#sessions{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px}
-#sessions button{white-space:nowrap}#sessions button.active{background:var(--accent);color:#fff;border:none}
-#messages{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-bottom:10px}
-.msg{max-width:88%;padding:10px 13px;border-radius:16px;white-space:pre-wrap;word-break:break-word;line-height:1.55;font-size:15px}
-.msg.user{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
-.msg.assistant{align-self:flex-start;background:var(--panel2);border-bottom-left-radius:4px}
-.msg.tool{align-self:flex-start;background:#171a20;color:var(--muted);font-size:12px;font-family:ui-monospace,monospace;max-height:160px;overflow:auto}
-.composer{display:flex;gap:8px;padding:10px 0 2px}
-textarea,input,select{background:var(--panel2);color:var(--text);border:1px solid #333a48;border-radius:12px;padding:11px;font-size:15px;width:100%}
-.composer textarea{flex:1;resize:none;height:48px}
-.card{background:var(--panel);border:1px solid #2b303c;border-radius:14px;padding:13px;margin-bottom:10px}
-.card .row{display:flex;gap:8px;align-items:center}.card .grow{flex:1}.muted{color:var(--muted);font-size:13px}
-label{display:block;margin:12px 0 5px;color:var(--muted);font-size:13px}
-#login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;padding:20px;z-index:9}
-#login .box{width:min(420px,100%)}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:22px;background:#000c;padding:11px 16px;border-radius:12px;display:none;z-index:10;max-width:92%}
+.inner{max-width:780px;width:100%;margin:0 auto;display:flex;flex-direction:column;flex:1;min-height:0}
+#messages{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:12px;padding:6px 2px 14px}
+.msg{max-width:92%;padding:14px 17px;border-radius:24px;white-space:pre-wrap;word-break:break-word;line-height:1.65;font-size:16px}
+.msg.assistant{align-self:flex-start;background:var(--bubble)}
+.msg.user{align-self:flex-end;background:var(--user)}
+.msg.tool{align-self:flex-start;background:transparent;border:1px solid var(--line);color:var(--muted);
+ font-size:12.5px;font-family:ui-monospace,monospace;border-radius:16px;padding:9px 13px;max-height:150px;overflow:auto}
+.composer{background:var(--panel);border:1px solid var(--line);border-radius:26px;box-shadow:var(--shadow);
+ padding:14px 16px 10px;margin:0 2px}
+.composer textarea{width:100%;border:none;outline:none;resize:none;background:transparent;color:var(--text);
+ font-size:16.5px;font-family:inherit;max-height:140px;min-height:26px}
+.composer .row{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+.plusbtn{border:none;background:none;color:var(--text);font-size:27px;cursor:pointer;padding:0 6px;line-height:1}
+.sendbtn{width:42px;height:42px;border-radius:50%;border:none;background:var(--send);color:#10365e;
+ font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#tabbar{display:none}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:16px;margin-bottom:12px}
+.card .row{display:flex;gap:8px;align-items:center}.grow{flex:1}.muted{color:var(--muted);font-size:13.5px}
+button.btn{background:var(--bubble);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-size:14.5px;cursor:pointer}
+button.btn.primary{background:var(--accent);color:#fff;border:none}
+button.btn.danger{background:var(--danger);color:#fff;border:none}
+label{display:block;margin:14px 0 6px;color:var(--muted);font-size:13.5px}
+input,select{width:100%;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:15.5px}
+h2.viewtitle{font-size:24px;margin:8px 2px 16px}
+#login{position:fixed;inset:0;background:var(--bg);display:none;align-items:center;justify-content:center;padding:20px;z-index:50}
+#login .box{width:min(400px,100%);background:var(--panel);border:1px solid var(--line);border-radius:26px;padding:28px;box-shadow:var(--shadow)}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:96px;background:#17181cd9;color:#fff;
+ padding:11px 18px;border-radius:999px;display:none;z-index:60;max-width:92%;font-size:14.5px}
 pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
+@media(max-width:820px){
+ #sidebar{position:fixed;inset:0 auto 0 0;transform:translateX(-105%);transition:transform .25s ease;
+  width:min(84vw,320px);border-radius:0 26px 26px 0;box-shadow:var(--shadow)}
+ #sidebar.open{transform:none}
+ #scrim{display:block;position:fixed;inset:0;background:rgba(10,12,16,.28);opacity:0;pointer-events:none;transition:opacity .25s;z-index:20}
+ #scrim.on{opacity:1;pointer-events:auto}
+ #burger{display:flex}
+ header{min-height:82px}
+ #tabbar{display:flex;gap:2px;margin:10px 12px calc(10px + env(safe-area-inset-bottom));
+  background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:6px;box-shadow:var(--shadow)}
+ #tabbar button{flex:1;border:none;background:none;color:var(--text);border-radius:999px;padding:10px 0;cursor:pointer;
+  display:flex;align-items:center;justify-content:center}
+ #tabbar button svg{width:25px;height:25px}
+ #tabbar button.active{background:var(--bubble)}
+ .view{padding-bottom:4px}
+}
 </style></head><body>
-<div id="login"><div class="box"><h2>MobaAgent</h2>
-<p class="muted">サーバーの <code>agent_home/token.txt</code> のトークンを入力</p>
+<div id="login"><div class="box">
+<div class="avatar" style="margin:0 auto 8px">🤖</div>
+<h2 style="text-align:center;margin:4px 0">MobaAgent</h2>
+<p class="muted" style="text-align:center">サーバーの <code>agent_home/token.txt</code> のトークンを入力</p>
 <input id="token" type="password" placeholder="token"><p></p>
-<button class="primary" style="width:100%" onclick="login()">接続</button></div></div>
+<button class="btn primary" style="width:100%;padding:13px" onclick="login()">接続</button></div></div>
 
-<header><b>MobaAgent</b><span class="sub" id="status">接続中…</span>
-<button onclick="enableNotify()">通知</button></header>
-<nav>
-<button data-view="chat" class="active" onclick="show('chat')">チャット</button>
-<button data-view="reminders" onclick="show('reminders')">リマインダー</button>
-<button data-view="tasks" onclick="show('tasks')">タスク</button>
-<button data-view="files" onclick="show('files')">ファイル</button>
-<button data-view="settings" onclick="show('settings')">設定</button>
-</nav>
-<main>
-<section id="view-chat" class="view active">
-  <div id="sessions"></div><div id="messages"></div>
-  <div id="approvals"></div>
-  <div class="composer"><textarea id="input" placeholder="なんでも頼んで。実行・調査・リマインダー…"></textarea>
-  <button class="primary" onclick="send()">送信</button></div>
-</section>
-<section id="view-reminders" class="view">
-  <div class="card"><b>新規リマインダー / 定期実行</b>
+<div id="app">
+<div id="scrim" onclick="toggleSidebar(false)"></div>
+<aside id="sidebar">
+ <h1>MobaAgent</h1>
+ <div class="sec">タブ</div>
+ <div class="navitem" data-view="chat" onclick="show('chat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg>メインチャット</div>
+ <div class="navitem" data-view="tasks" onclick="show('tasks')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>目標</div>
+ <div class="navitem" data-view="reminders" onclick="show('reminders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M9 3h6"/></svg>リマインダー</div>
+ <div class="hr"></div>
+ <div class="sec">その他</div>
+ <div class="navitem" data-view="files" onclick="show('files')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>ライブラリ</div>
+ <div class="navitem" data-view="settings" onclick="show('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>設定</div>
+ <div class="hr"></div>
+ <div class="sec">サイドチャット</div>
+ <div id="sessions"></div>
+ <div class="sidefoot">
+  <button class="circlebtn" title="通知" onclick="enableNotify()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 6H4s2-1 2-6"/><path d="M10 19a2 2 0 0 0 4 0"/></svg></button>
+  <input id="search" placeholder="検索" oninput="renderSessions()">
+  <button class="circlebtn" title="新しいチャット" onclick="newSession()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+ </div>
+</aside>
+
+<div id="main">
+<header>
+ <button id="burger" class="circlebtn" onclick="toggleSidebar(true)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 8h16M4 16h16"/></svg></button>
+ <div class="avatarwrap"><div class="avatar">🤖</div><div class="namepill">MobaAgent</div></div>
+ <div class="headright"><button class="pillbtn" id="status" onclick="show('settings')">接続中…</button></div>
+</header>
+
+<section id="view-chat" class="view active"><div class="inner">
+ <div id="messages"></div>
+ <div id="approvals"></div>
+ <div class="composer">
+  <textarea id="input" rows="1" placeholder="なんでも頼んで。実行・調査・リマインダー…"></textarea>
+  <div class="row"><button class="plusbtn" title="新しいチャット" onclick="newSession()">＋</button>
+  <button class="sendbtn" onclick="send()" title="送信">↑</button></div>
+ </div>
+</div></section>
+
+<section id="view-reminders" class="view"><div class="inner">
+ <h2 class="viewtitle">リマインダー</h2>
+ <div class="card"><b>新規リマインダー / 定期実行</b>
   <label>タイトル</label><input id="r-title">
-  <label>本文（定期実行kind=agentではプロンプト）</label><input id="r-body">
+  <label>本文（定期実行ではプロンプト）</label><input id="r-body">
   <label>いつ（+10m / +2h / 2026-12-31T19:00）</label><input id="r-when" placeholder="+10m">
   <label>繰り返し</label><select id="r-repeat"><option value="none">なし</option><option value="daily">毎日</option>
   <option value="weekly">毎週</option><option value="interval:3600">1時間ごと</option></select>
   <label>種類</label><select id="r-kind"><option value="reminder">通知</option><option value="agent">AIに実行させる</option></select>
-  <p></p><button class="primary" onclick="addReminder()">作成</button></div>
-  <div id="reminder-list"></div>
-</section>
-<section id="view-tasks" class="view">
-  <div class="card"><div class="row"><input id="t-title" class="grow" placeholder="新しいタスク/目標">
-  <button class="primary" onclick="addTask()">追加</button></div></div><div id="task-list"></div>
-</section>
-<section id="view-files" class="view"><button onclick="loadFiles()">再読み込み</button><p></p><div id="file-list"></div>
-<pre id="file-view"></pre></section>
-<section id="view-settings" class="view">
-  <label>Ollama URL</label><input id="s-ollama_url">
-  <label>モデル（変更可能）</label><div class="row" style="display:flex;gap:8px"><select id="s-model" style="flex:1"></select>
-  <button onclick="loadModels()">一覧取得</button></div>
-  <label>温度</label><input id="s-temperature" type="number" step="0.1" min="0" max="2">
-  <label>コンテキスト長</label><input id="s-num_ctx" type="number" step="1024">
-  <label>思考モード</label><select id="s-think"><option value="false">オフ（速い）</option><option value="true">オン</option></select>
-  <label>承認モード</label><select id="s-approval_mode"><option value="auto">自動（全部実行）</option>
-  <option value="ask_dangerous">危険な操作だけ確認</option><option value="ask_all">変更系は全部確認</option></select>
-  <label>実行バックエンド</label><select id="s-sandbox_backend"><option value="bwrap">bubblewrapサンドボックス</option>
-  <option value="docker">Docker</option><option value="host">ホスト直接（注意）</option></select>
-  <label>サンドボックスのネットワーク</label><select id="s-sandbox_network"><option value="true">許可</option><option value="false">遮断</option></select>
-  <label>通知Webhook URL（任意・自分のリレー先）</label><input id="s-webhook_url" placeholder="https://…">
-  <p></p><button class="primary" onclick="saveSettings()">保存</button>
-  <button onclick="testOllama()">Ollama接続テスト</button>
-  <p class="muted" id="settings-note"></p>
-  <div class="card"><b>Museエクスポートのインポート</b>
-  <p class="muted">「Download your agent data」のZIP（または移行バックアップZIP）を選ぶと、記憶・チャット履歴・ワークスペースを自動判別して取り込む。秘密鍵類は除外、重複セッションはスキップ。</p>
-  <input id="import-file" type="file" accept=".zip,application/zip">
-  <p></p><button class="primary" onclick="importZip()">インポート</button>
-  <pre id="import-report"></pre></div>
-</section>
-</main><div id="toast"></div>
+  <p></p><button class="btn primary" onclick="addReminder()">作成</button></div>
+ <div id="reminder-list"></div>
+</div></section>
+
+<section id="view-tasks" class="view"><div class="inner">
+ <h2 class="viewtitle">目標</h2>
+ <div class="card"><div class="row"><input id="t-title" class="grow" placeholder="新しい目標・タスク">
+ <button class="btn primary" onclick="addTask()">追加</button></div></div><div id="task-list"></div>
+</div></section>
+
+<section id="view-files" class="view"><div class="inner">
+ <h2 class="viewtitle">ライブラリ</h2>
+ <p><button class="btn" onclick="loadFiles()">再読み込み</button></p>
+ <div id="file-list"></div><pre id="file-view"></pre>
+</div></section>
+
+<section id="view-settings" class="view"><div class="inner">
+ <h2 class="viewtitle">設定</h2>
+ <label>Ollama URL</label><input id="s-ollama_url">
+ <label>モデル（変更可能）</label><div class="row" style="display:flex;gap:8px"><select id="s-model" style="flex:1"></select>
+ <button class="btn" onclick="loadModels()">一覧取得</button></div>
+ <label>温度</label><input id="s-temperature" type="number" step="0.1" min="0" max="2">
+ <label>コンテキスト長</label><input id="s-num_ctx" type="number" step="1024">
+ <label>思考モード</label><select id="s-think"><option value="false">オフ（速い）</option><option value="true">オン</option></select>
+ <label>承認モード</label><select id="s-approval_mode"><option value="auto">自動（全部実行）</option>
+ <option value="ask_dangerous">危険な操作だけ確認</option><option value="ask_all">変更系は全部確認</option></select>
+ <label>実行バックエンド</label><select id="s-sandbox_backend"><option value="bwrap">bubblewrapサンドボックス</option>
+ <option value="docker">Docker</option><option value="host">ホスト直接（注意）</option></select>
+ <label>サンドボックスのネットワーク</label><select id="s-sandbox_network"><option value="true">許可</option><option value="false">遮断</option></select>
+ <label>通知Webhook URL（任意・自分のリレー先）</label><input id="s-webhook_url" placeholder="https://…">
+ <p></p><div><button class="btn primary" onclick="saveSettings()">保存</button>
+ <button class="btn" onclick="testOllama()">Ollama接続テスト</button></div>
+ <p class="muted" id="settings-note"></p>
+ <div class="card"><b>Museエクスポートのインポート</b>
+ <p class="muted">「Download your agent data」のZIP（または移行バックアップZIP）を選ぶと、記憶・チャット履歴・ワークスペースを自動判別して取り込む。秘密鍵類は除外、重複セッションはスキップ。</p>
+ <input id="import-file" type="file" accept=".zip,application/zip">
+ <p></p><button class="btn primary" onclick="importZip()">インポート</button>
+ <pre id="import-report"></pre></div>
+</div></section>
+
+<nav id="tabbar">
+ <button data-view="chat" class="active" onclick="show('chat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg></button>
+ <button data-view="reminders" onclick="show('reminders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M9 3h6"/></svg></button>
+ <button data-view="tasks" onclick="show('tasks')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg></button>
+ <button data-view="files" onclick="show('files')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button>
+ <button data-view="settings" onclick="show('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
+</nav>
+</div></div><div id="toast"></div>
 <script>
-let session=null, streaming=null;
+let session=null, streaming=null, allSessions=[];
 const $=id=>document.getElementById(id);
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3500)}
+function toggleSidebar(open){$('sidebar').classList.toggle('open',open);$('scrim').classList.toggle('on',open)}
 async function api(path,opts={}){const r=await fetch(path,{headers:{'Content-Type':'application/json'},...opts});
  if(r.status===401){$('login').style.display='flex';throw new Error('unauthorized')}
  const d=await r.json(); if(!r.ok) throw new Error(d.error||r.status); return d}
 async function login(){try{await api('/api/login',{method:'POST',body:JSON.stringify({token:$('token').value.trim()})});
  $('login').style.display='none';init()}catch(e){toast('トークンが違う')}}
-function show(v){document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
+function show(v){document.querySelectorAll('.navitem,#tabbar button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('active',s.id==='view-'+v));
+ toggleSidebar(false);
  if(v==='reminders')loadReminders(); if(v==='tasks')loadTasks(); if(v==='files')loadFiles(); if(v==='settings')loadSettings()}
-async function loadSessions(){const d=await api('/api/sessions');const box=$('sessions');box.innerHTML='';
- d.sessions.forEach(s=>{const b=document.createElement('button');b.textContent=s.title;
-  b.className=s.id===session?'active':'';b.onclick=()=>{session=s.id;loadSessions();loadMessages()};box.appendChild(b)});
- const n=document.createElement('button');n.textContent='＋新規';n.onclick=async()=>{
-  const r=await api('/api/sessions',{method:'POST',body:JSON.stringify({})});session=r.id;loadSessions();loadMessages()};
- box.appendChild(n); if(!session&&d.sessions.length){session=d.sessions[0].id;loadSessions();loadMessages()}}
+function renderSessions(){const q=($('search').value||'').toLowerCase();const box=$('sessions');box.innerHTML='';
+ allSessions.filter(s=>!q||s.title.toLowerCase().includes(q)).forEach(s=>{
+  const d=document.createElement('div');d.className='sess'+(s.id===session?' active':'');
+  d.textContent=s.title;d.title=s.title;
+  d.onclick=()=>{session=s.id;renderSessions();loadMessages();show('chat')};box.appendChild(d)})}
+async function loadSessions(){const d=await api('/api/sessions');allSessions=d.sessions;
+ if(!session&&allSessions.length){session=allSessions[0].id;loadMessages()}
+ renderSessions()}
+async function newSession(){const r=await api('/api/sessions',{method:'POST',body:JSON.stringify({})});
+ session=r.id;await loadSessions();loadMessages();show('chat');$('input').focus()}
 function addMsg(role,text){const d=document.createElement('div');d.className='msg '+role;d.textContent=text;
  $('messages').appendChild(d);$('messages').scrollTop=1e9;return d}
 async function loadMessages(){if(!session)return;const d=await api('/api/messages?session='+session);
  $('messages').innerHTML='';d.messages.forEach(m=>{if(m.role==='tool'){try{const t=JSON.parse(m.content);
   addMsg('tool','🔧 '+t.tool+' '+JSON.stringify(t.args).slice(0,200))}catch(e){}}else addMsg(m.role,m.content)})}
-async function send(){const text=$('input').value.trim();if(!text)return;$('input').value='';
+async function send(){const text=$('input').value.trim();if(!text)return;$('input').value='';autoGrow();
  addMsg('user',text);streaming=addMsg('assistant','…');
  await api('/api/chat',{method:'POST',body:JSON.stringify({session,text})})}
+function autoGrow(){const t=$('input');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,140)+'px'}
+$('input').addEventListener('input',autoGrow);
 $('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))send()});
 async function loadApprovals(){const d=await api('/api/approvals');const box=$('approvals');box.innerHTML='';
  d.approvals.forEach(a=>{const c=document.createElement('div');c.className='card';
-  c.innerHTML='<b>承認待ち: '+a.tool+'</b><pre></pre><div class="row"><button class="primary">許可</button><button class="danger">拒否</button></div>';
+  c.innerHTML='<b>承認待ち: '+a.tool+'</b><pre></pre><div class="row"><button class="btn primary">許可</button><button class="btn danger">拒否</button></div>';
   c.querySelector('pre').textContent=a.args;
   const[ok,ng]=c.querySelectorAll('button');
   ok.onclick=()=>decide(a.id,true);ng.onclick=()=>decide(a.id,false);box.appendChild(c)})}
 async function decide(id,approve){await api('/api/approvals/decide',{method:'POST',body:JSON.stringify({id,approve})});loadApprovals()}
 async function loadReminders(){const d=await api('/api/reminders');$('reminder-list').innerHTML='';
  d.reminders.forEach(r=>{const c=document.createElement('div');c.className='card';
-  c.innerHTML='<div class="row"><div class="grow"><b></b><div class="muted"></div></div><button>取消</button></div>';
+  c.innerHTML='<div class="row"><div class="grow"><b></b><div class="muted"></div></div><button class="btn">取消</button></div>';
   c.querySelector('b').textContent=(r.kind==='agent'?'🤖 ':'⏰ ')+r.title;
   c.querySelector('.muted').textContent=r.due_iso+' / '+r.repeat+' '+(r.body||'');
   c.querySelector('button').onclick=async()=>{await api('/api/reminders/cancel',{method:'POST',body:JSON.stringify({id:r.id})});loadReminders()};
@@ -140,7 +247,7 @@ async function addReminder(){await api('/api/reminders',{method:'POST',body:JSON
  toast('作成した');loadReminders()}
 async function loadTasks(){const d=await api('/api/tasks');$('task-list').innerHTML='';
  d.tasks.forEach(t=>{const c=document.createElement('div');c.className='card';
-  c.innerHTML='<div class="row"><div class="grow"><b></b><div class="muted"></div></div><button></button></div>';
+  c.innerHTML='<div class="row"><div class="grow"><b></b><div class="muted"></div></div><button class="btn"></button></div>';
   c.querySelector('b').textContent=t.title;c.querySelector('.muted').textContent=t.state+' '+(t.note||'');
   const b=c.querySelector('button');b.textContent=t.state==='done'?'再開':'完了';
   b.onclick=async()=>{await api('/api/tasks',{method:'POST',body:JSON.stringify({action:'update',id:t.id,state:t.state==='done'?'open':'done'})});loadTasks()};
@@ -177,7 +284,7 @@ async function importZip(){const f=$('import-file').files[0];if(!f){toast('ZIP�
   $('import-report').textContent=JSON.stringify(d.report,null,2);
   toast('インポート完了');loadSessions()}catch(e){$('import-report').textContent='失敗: '+e.message}}
 async function refreshStatus(){try{const h=await (await fetch('/api/health')).json();
- $('status').textContent=h.model+' / '+h.backend+(h.kvm?' / KVM有':' / KVM無')}catch(e){$('status').textContent='未接続'}}
+ $('status').textContent=h.model}catch(e){$('status').textContent='未接続'}}
 function enableNotify(){if('Notification'in window)Notification.requestPermission().then(p=>toast('通知: '+p))}
 function connectEvents(){const es=new EventSource('/api/events');
  es.addEventListener('delta',e=>{const d=JSON.parse(e.data);
