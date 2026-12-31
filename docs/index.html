@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MobaAgent — 自前PCで動く個人エージェント</title>
+<meta name="description" content="Ollama（qwen3.8:27b、変更可能）を頭脳に、自分のPCの中で実行・記憶・リマインドができる個人エージェント。Museエクスポートのインポート対応。">
+<style>
+:root{--bg:#fff;--fg:#16181d;--muted:#5b6068;--line:#e3e5e8;--code:#f4f5f7;--accent:#0b5cad}
+@media(prefers-color-scheme:dark){:root{--bg:#121418;--fg:#eceef1;--muted:#9aa1ab;--line:#262a30;--code:#1a1d22;--accent:#5ea8e8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:56px 20px 80px}
+header{border-bottom:1px solid var(--line);padding-bottom:28px;margin-bottom:36px}
+h1{font-size:40px;margin:0 0 6px;letter-spacing:-.5px}
+.lead{color:var(--muted);margin:0}
+h2{font-size:21px;margin:44px 0 12px}
+p{margin:10px 0}
+ul{padding-left:1.3em;margin:10px 0}
+li{margin:5px 0}
+a{color:var(--accent)}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px 16px;overflow-x:auto;font:13.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+.install{position:relative}
+.install button{position:absolute;top:8px;right:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:6px;padding:4px 12px;cursor:pointer;font-size:13px}
+table{border-collapse:collapse;width:100%;margin:12px 0}
+th,td{border-bottom:1px solid var(--line);text-align:left;padding:8px 10px 8px 0;vertical-align:top}
+th{white-space:nowrap;font-weight:600}
+.note{color:var(--muted);font-size:14.5px}
+footer{margin-top:64px;border-top:1px solid var(--line);padding-top:20px;color:var(--muted);font-size:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>MobaAgent</h1>
+<p class="lead">自前PCで動く個人エージェント。Ollamaのローカルモデルを頭脳に、自分のマシンの中でコマンド実行・ファイル操作・記憶・リマインドができる。</p>
+</header>
+
+<h2>インストール</h2>
+<div class="install">
+<pre id="cmd">curl -fsSL https://raw.githubusercontent.com/bu3mod/MobaAgent/main/install.sh | bash</pre>
+<button onclick="navigator.clipboard.writeText(document.getElementById('cmd').textContent.trim()).then(()=>this.textContent='コピーした')">コピー</button>
+</div>
+<p>Ollamaが別マシンにある場合:</p>
+<pre>curl -fsSL https://raw.githubusercontent.com/bu3mod/MobaAgent/main/install.sh | OLLAMA_URL=http://&lt;ollama-host&gt;:11434 MODEL=qwen3.8:27b bash</pre>
+<p class="note">必要なもの: Python 3.10以上、Ollama（既定モデル qwen3.8:27b、設定画面で変更可能）。bubblewrapがあるとサンドボックス実行になる。再実行でアップグレードでき、設定・記憶・DBは保持される。</p>
+
+<h2>できること</h2>
+<table>
+<tr><th>会話</th><td>ストリーミング応答、セッション管理。Webクライアント（PWA）とCLI</td></tr>
+<tr><th>実行</th><td>shellコマンド、ファイル読み書き・検索。bubblewrapサンドボックス（ワークスペース外は書き込み不可）、Docker／ホスト直接も切替可能</td></tr>
+<tr><th>記憶</th><td>長期記憶ファイル（MEMORY.md等）をシステムプロンプトへ読み込み、ツールで更新</td></tr>
+<tr><th>リマインダー</th><td>単発・毎日・毎週・間隔繰り返し。通知に加え、時刻にエージェント自身を実行させる定期タスクも可能</td></tr>
+<tr><th>タスク</th><td>TODOの追加・完了・再開</td></tr>
+<tr><th>Web</th><td>検索（APIキー不要）とURL取得</td></tr>
+<tr><th>承認</th><td>危険なコマンドや外部HTTPの前に確認するモード（自動／危険だけ確認／全部確認）</td></tr>
+<tr><th>通知</th><td>ブラウザ通知と汎用Webhook。LINE等の外部サービスAPIは取得しない</td></tr>
+</table>
+
+<h2>Museからの移行</h2>
+<p>設定画面の「Museエクスポートのインポート」で、「Download your agent data」のZIPを選ぶだけ。形式は自動判別する。</p>
+<ul>
+<li><code>MEMORY.md</code> 等・<code>memory/</code> 配下 → 長期記憶へ</li>
+<li><code>custom-skills/</code> → スキルへ</li>
+<li>チャット履歴（JSON / JSONL / Markdown）→ セッションとして取り込み（重複はスキップ）</li>
+<li>その他のワークスペースファイル → <code>workspace/imported/</code> へ</li>
+<li>秘密鍵・認証情報ファイルは取り込まない</li>
+</ul>
+
+<h2>構成</h2>
+<ul>
+<li>サーバー: Python標準ライブラリのみ（pip依存なし）。REST API + SSE、SQLite</li>
+<li>クライアント: PWA Webクライアント、CLI</li>
+<li>常駐: systemd userサービス（インストーラーが自動登録）</li>
+<li>認証: トークン（初回起動時に生成、<code>agent_home/token.txt</code>）</li>
+</ul>
+
+<h2>正直な限界</h2>
+<ul>
+<li>既定の実行環境はbubblewrapサンドボックスで、VMではない。本物のVM化の手順はリポジトリの <code>vm/</code> にある（KVMが必要）</li>
+<li>ローカル27Bモデルなので、判断力は大規模クラウドモデルより落ちる。応答に数十秒〜数分かかることがある</li>
+<li>外部サービス連携（LINE等）は公式APIを取得しない範囲のみ。自分のリレーをWebhook／HTTPツールで挿す形になる</li>
+</ul>
+
+<footer>
+<p><a href="https://github.com/bu3mod/MobaAgent">GitHub: bu3mod/MobaAgent</a> ／ MIT License</p>
+</footer>
+</div>
+</body>
+</html>
