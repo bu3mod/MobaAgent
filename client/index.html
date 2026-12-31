@@ -136,6 +136,11 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
 .chev{color:var(--muted);font-size:20px;flex:none}
 .sheetfoot{color:var(--muted);font-size:16.5px;margin-top:22px}
 .avatar{cursor:pointer}
+
+.chip{display:inline-block;background:var(--bubble);border-radius:999px;padding:5px 12px;margin:0 6px 8px 0;font-size:13.5px}
+.chip button{border:none;background:none;color:var(--muted);cursor:pointer}
+.tts{border:none;background:none;color:var(--muted);cursor:pointer;font-size:14px;padding:2px 4px}
+.msgwrap{display:flex;flex-direction:column}
 </style></head><body>
 <div id="login"><div class="box">
 <div class="avatar" style="margin:0 auto 8px">🤖</div>
@@ -150,6 +155,8 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
  <h1>MobaAgent</h1>
  <div class="sec">タブ</div>
  <div class="navitem" data-view="chat" onclick="show('chat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg>メインチャット</div>
+ <div class="navitem" data-view="feed" onclick="show('feed')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>フィード</div>
+ <div class="navitem" data-view="ideas" onclick="show('ideas')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 1 4 10c-.7.6-1 1.2-1 2H9c0-.8-.3-1.4-1-2a6 6 0 0 1 4-10z"/></svg>アイデア</div>
  <div class="navitem" data-view="tasks" onclick="show('tasks')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg>目標</div>
  <div class="navitem" data-view="reminders" onclick="show('reminders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M9 3h6"/></svg>リマインダー</div>
  <div class="hr"></div>
@@ -157,6 +164,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
  <div class="navitem" data-view="files" onclick="show('files')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg>ライブラリ</div>
  <div class="navitem" data-view="settings" onclick="show('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>設定</div>
  <div class="hr"></div>
+ <div id="spaces-sec" style="display:none"><div class="sec">スペース</div><div id="spaces-list"></div></div>
  <div class="sec">サイドチャット</div>
  <div id="sessions"></div>
  <div class="sidefoot">
@@ -178,11 +186,28 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
  <div id="approvals"></div>
  <div class="composer">
   <textarea id="input" rows="1" placeholder="なんでも頼んで"></textarea>
-  <div class="row"><button class="plusbtn" title="新しいチャット" onclick="newSession()">＋</button>
+  <div id="attach-chips"></div>
+  <div class="row"><label class="plusbtn" title="ファイル・画像を添付" style="cursor:pointer">＋<input id="attach" type="file" multiple style="display:none" onchange="attachFiles(this)"></label>
   <div style="display:flex;align-items:center;gap:10px">
   <button class="plusbtn" id="mic" title="音声入力" onclick="toggleMic()" style="font-size:21px">🎙</button>
   <button class="sendbtn" onclick="send()" title="送信">↑</button></div></div>
  </div>
+</div></section>
+
+
+<section id="view-feed" class="view"><div class="inner">
+ <h2 class="viewtitle">フィード</h2>
+ <div class="card"><b>ブリーフ（フィードの指示）</b>
+ <textarea id="feed-brief" rows="3" style="width:100%;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--panel);color:var(--text);font-size:15px"></textarea>
+ <p></p><button class="btn" onclick="saveBrief()">ブリーフ保存</button>
+ <button class="btn primary" onclick="genFeed()">今すぐ1本書く</button></div>
+ <div id="feed-list"></div>
+</div></section>
+
+<section id="view-ideas" class="view"><div class="inner">
+ <h2 class="viewtitle">アイデア</h2>
+ <p><button class="btn primary" onclick="genIdeas()">アイデアを提案させる</button></p>
+ <div id="idea-list"></div>
 </div></section>
 
 <section id="view-reminders" class="view"><div class="inner">
@@ -206,12 +231,16 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
 
 <section id="view-files" class="view"><div class="inner">
  <h2 class="viewtitle">ライブラリ</h2>
- <p><button class="btn" onclick="loadFiles()">再読み込み</button></p>
+ <p><button class="btn" onclick="loadFiles()">再読み込み</button>
+ <label class="btn" style="display:inline-block;cursor:pointer">アップロード<input id="lib-upload" type="file" style="display:none" onchange="uploadLib(this)"></label></p>
+ <div id="spaces-lib"></div>
  <div id="file-list"></div><pre id="file-view"></pre>
 </div></section>
 
 <section id="view-settings" class="view"><div class="inner">
  <h2 class="viewtitle">設定</h2>
+ <label>エージェント名</label><input id="s-agent_name">
+ <label>アバター絵文字</label><input id="s-avatar_emoji" maxlength="4">
  <label>Ollama URL</label><input id="s-ollama_url">
  <label>モデル（変更可能）</label><div class="row" style="display:flex;gap:8px"><select id="s-model" style="flex:1"></select>
  <button class="btn" onclick="loadModels()">一覧取得</button></div>
@@ -232,13 +261,22 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
  <input id="import-file" type="file" accept=".zip,application/zip">
  <p></p><button class="btn primary" onclick="importZip()">インポート</button>
  <pre id="import-report"></pre></div>
+ <div class="card"><b>メモリ</b>
+ <div class="row" style="display:flex;gap:8px"><select id="mem-file" style="flex:1"></select>
+ <button class="btn" onclick="loadMemoryFile()">開く</button></div>
+ <textarea id="mem-content" rows="10" style="width:100%;border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--panel);color:var(--text);font-size:14px;margin-top:10px"></textarea>
+ <p></p><button class="btn primary" onclick="saveMemoryFile()">メモリ保存</button>
+ <button class="btn danger" onclick="deleteMemoryFile()">このメモリを忘れる</button></div>
+ <div class="card"><b>データのエクスポート</b>
+ <p class="muted">記憶・ワークスペース・DB・設定をZIPでダウンロード（トークンは含まない）。</p>
+ <button class="btn" onclick="location.href='/api/export'">エクスポートをダウンロード</button></div>
 </div></section>
 
 <nav id="tabbar">
  <button data-view="chat" class="active" onclick="show('chat')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12a8 8 0 0 1-8 8H4l2-3a8 8 0 1 1 15-5z"/></svg></button>
- <button data-view="reminders" onclick="show('reminders')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="13" r="7"/><path d="M12 9v4l3 2M9 3h6"/></svg></button>
+ <button data-view="feed" onclick="show('feed')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></button>
+ <button data-view="ideas" onclick="show('ideas')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 1 4 10c-.7.6-1 1.2-1 2H9c0-.8-.3-1.4-1-2a6 6 0 0 1 4-10z"/></svg></button>
  <button data-view="tasks" onclick="show('tasks')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="m8.5 12.5 2.5 2.5 4.5-5"/></svg></button>
- <button data-view="files" onclick="show('files')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><rect x="13" y="13" width="7" height="7" rx="2"/></svg></button>
  <button data-view="settings" onclick="show('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
 </nav>
 </div></div><div id="sheet"><div class="sheetcard">
@@ -252,7 +290,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
   <div class="sheetname">MobaAgent</div>
   <div class="sheetstatus" id="sheet-status">待機中です</div>
   <div class="sheettabs">
-   <button class="active" title="アクティビティ"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg></button>
+   <button class="active" title="アクティビティ" onclick="openSheet()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1" fill="currentColor"/><circle cx="4" cy="12" r="1" fill="currentColor"/><circle cx="4" cy="18" r="1" fill="currentColor"/></svg></button>
    <button title="承認" onclick="closeSheet();show('chat');loadApprovals()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/><path d="m9 12 2 2 4-4"/></svg></button>
    <button title="ライブラリ" onclick="closeSheet();show('files')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M9 21h6M12 17v4"/></svg></button>
    <button title="設定" onclick="closeSheet();show('settings')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg></button>
@@ -265,7 +303,7 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px}
 </div></div>
 <div id="toast"></div>
 <script>
-let session=null, streaming=null, allSessions=[];
+let session=null, streaming=null, allSessions=[], attachments=[];
 const $=id=>document.getElementById(id);
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';setTimeout(()=>e.style.display='none',3500)}
 function toggleSidebar(open){$('sidebar').classList.toggle('open',open);$('scrim').classList.toggle('on',open)}
@@ -277,9 +315,22 @@ async function login(){try{await api('/api/login',{method:'POST',body:JSON.strin
 function show(v){document.querySelectorAll('.navitem,#tabbar button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
  document.querySelectorAll('.view').forEach(s=>s.classList.toggle('active',s.id==='view-'+v));
  toggleSidebar(false);
- if(v==='reminders')loadReminders(); if(v==='tasks')loadTasks(); if(v==='files')loadFiles(); if(v==='settings')loadSettings()}
-function renderSessions(){const q=($('search').value||'').toLowerCase();const box=$('sessions');box.innerHTML='';
- allSessions.filter(s=>!q||s.title.toLowerCase().includes(q)).forEach(s=>{
+ if(v==='reminders')loadReminders(); if(v==='tasks')loadTasks(); if(v==='files')loadFiles(); if(v==='settings')loadSettings(); if(v==='feed')loadFeed(); if(v==='ideas')loadIdeas()}
+let searchTimer=null;
+function renderSessions(){const q=($('search').value||'').trim();const box=$('sessions');
+ if(q){clearTimeout(searchTimer);searchTimer=setTimeout(async()=>{
+   try{const d=await api('/api/search?q='+encodeURIComponent(q));box.innerHTML='';
+    if(!d.messages.length&&!d.memory.length)box.innerHTML='<div class="muted" style="padding:10px">見つからない</div>';
+    d.messages.forEach(m=>{const el=document.createElement('div');el.className='sess';
+     el.innerHTML='<span class="ttl"></span>';el.querySelector('.ttl').textContent=
+      (m.session_title||'')+': '+m.content.slice(0,60);
+     el.onclick=()=>{session=m.session;loadSessions();loadMessages();show('chat')};box.appendChild(el)});
+    d.memory.forEach(m=>{const el=document.createElement('div');el.className='sess';
+     el.innerHTML='<span class="ttl"></span>';el.querySelector('.ttl').textContent='🧠 '+m.file+': '+m.excerpt.slice(0,50);
+     el.onclick=()=>{show('settings')};box.appendChild(el)})}
+   catch(e){}},350);return}
+ box.innerHTML='';
+ allSessions.forEach(s=>{
   const d=document.createElement('div');d.className='sess'+(s.id===session?' active':'');
   const ttl=document.createElement('span');ttl.className='ttl';ttl.textContent=s.title;ttl.title=s.title;
   const del=document.createElement('button');del.className='del';del.textContent='✕';del.title='このチャットを削除';
@@ -299,13 +350,33 @@ async function loadSessions(){const d=await api('/api/sessions');allSessions=d.s
 async function newSession(){const r=await api('/api/sessions',{method:'POST',body:JSON.stringify({})});
  session=r.id;await loadSessions();loadMessages();show('chat');$('input').focus()}
 function addMsg(role,text){const d=document.createElement('div');d.className='msg '+role;d.textContent=text;
- $('messages').appendChild(d);$('messages').scrollTop=1e9;return d}
+ if(role==='assistant'&&text&&text!=='…'&&'speechSynthesis'in window){
+  const b=document.createElement('button');b.className='tts';b.textContent='🔊 読み上げ';
+  b.onclick=()=>{speechSynthesis.cancel();
+   const u=new SpeechSynthesisUtterance(text.slice(0,1500));u.lang='ja-JP';speechSynthesis.speak(u)};
+  const w=document.createElement('div');w.className='msgwrap';w.style.alignSelf='flex-start';
+  w.append(d,b);$('messages').appendChild(w)}
+ else $('messages').appendChild(d);
+ $('messages').scrollTop=1e9;return d}
 async function loadMessages(){if(!session)return;const d=await api('/api/messages?session='+session);
  $('messages').innerHTML='';d.messages.forEach(m=>{if(m.role==='tool'){try{const t=JSON.parse(m.content);
   addMsg('tool','🔧 '+t.tool+' '+JSON.stringify(t.args).slice(0,200))}catch(e){}}else addMsg(m.role,m.content)})}
-async function send(){const text=$('input').value.trim();if(!text)return;$('input').value='';autoGrow();
- addMsg('user',text);streaming=addMsg('assistant','…');
- await api('/api/chat',{method:'POST',body:JSON.stringify({session,text})})}
+async function send(){const text=$('input').value.trim();if(!text&&!attachments.length)return;
+ $('input').value='';autoGrow();
+ const atts=attachments;attachments=[];renderChips();
+ addMsg('user',text+(atts.length?'\n📎 '+atts.join(', '):''));streaming=addMsg('assistant','…');
+ await api('/api/chat',{method:'POST',body:JSON.stringify({session,text:text||'添付を見て',attachments:atts})})}
+function renderChips(){$('attach-chips').innerHTML=attachments.map((a,i)=>
+ '<span class="chip">📎 '+esc(a)+'<button onclick="attachments.splice('+i+',1);renderChips()">✕</button></span>').join('')}
+async function uploadOne(f){const r=await fetch('/api/upload',{method:'POST',
+ headers:{'X-Filename':encodeURIComponent(f.name)},body:f});
+ const d=await r.json();if(!r.ok)throw new Error(d.error||r.status);return d.path}
+async function attachFiles(input){for(const f of input.files){
+ try{attachments.push(await uploadOne(f))}catch(e){toast('添付失敗: '+e.message)}}
+ input.value='';renderChips()}
+async function uploadLib(input){const f=input.files[0];if(!f)return;
+ try{await uploadOne(f);toast('アップロードした');loadFiles()}catch(e){toast('失敗: '+e.message)}
+ input.value=''}
 function autoGrow(){const t=$('input');t.style.height='auto';t.style.height=Math.min(t.scrollHeight,140)+'px'}
 $('input').addEventListener('input',autoGrow);
 $('input').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.metaKey||e.ctrlKey))send()});
@@ -331,19 +402,41 @@ async function loadTasks(){const d=await api('/api/tasks');$('task-list').innerH
   c.innerHTML='<div class="row"><div class="grow"><b></b><div class="muted"></div></div><button class="btn"></button></div>';
   c.querySelector('b').textContent=t.title;c.querySelector('.muted').textContent=t.state+' '+(t.note||'');
   const b=c.querySelector('button');b.textContent=t.state==='done'?'再開':'完了';
+  const ent=document.createElement('div');ent.className='muted';c.appendChild(ent);
+  const add=document.createElement('button');add.className='btn';add.textContent='進捗を記録';
+  add.onclick=async()=>{const body=prompt('進捗メモ');if(!body)return;
+   await api('/api/goals/entries',{method:'POST',body:JSON.stringify({action:'add',goal:t.id,body})});loadTasks()};
+  c.appendChild(add);
+  api('/api/goals/entries',{method:'POST',body:JSON.stringify({action:'list',goal:t.id})})
+   .then(d=>{ent.textContent=d.entries.map(e=>new Date(e.created*1000).toLocaleDateString()+' '+e.body).join(' / ')})
+   .catch(()=>{});
   b.onclick=async()=>{await api('/api/tasks',{method:'POST',body:JSON.stringify({action:'update',id:t.id,state:t.state==='done'?'open':'done'})});loadTasks()};
   $('task-list').appendChild(c)})}
 async function addTask(){await api('/api/tasks',{method:'POST',body:JSON.stringify({action:'create',title:$('t-title').value})});
  $('t-title').value='';loadTasks()}
-async function loadFiles(){const d=await api('/api/files');$('file-list').innerHTML='';
+async function loadSpaces(){try{const d=await api('/api/spaces');
+ const sec=$('spaces-sec'),list=$('spaces-list');list.innerHTML='';
+ sec.style.display=d.spaces.length?'block':'none';
+ d.spaces.forEach(s=>{const el=document.createElement('div');el.className='navitem';
+  el.textContent='🧩 '+s.name;el.onclick=()=>window.open(s.url,'_blank');list.appendChild(el)});
+ const lib=$('spaces-lib');if(lib){lib.innerHTML=d.spaces.length?'<b>スペース</b>':'';
+  d.spaces.forEach(s=>{const c=document.createElement('div');c.className='card';
+   c.innerHTML='<div class="row"><span class="grow"></span><button class="btn">開く</button></div>';
+   c.querySelector('.grow').textContent='🧩 '+s.name;
+   c.querySelector('button').onclick=()=>window.open(s.url,'_blank');lib.appendChild(c)})}}
+ catch(e){}}
+async function loadFiles(){loadSpaces();const d=await api('/api/files');$('file-list').innerHTML='';
  d.items.filter(i=>!i.dir).slice(0,200).forEach(i=>{const c=document.createElement('div');c.className='card';
   c.innerHTML='<div class="row"><span class="grow"></span><span class="muted"></span></div>';
   c.querySelector('.grow').textContent=i.path;c.querySelector('.muted').textContent=i.bytes+' B';
+  const dl=document.createElement('button');dl.className='btn';dl.textContent='DL';
+  dl.onclick=e=>{e.stopPropagation();location.href='/api/download?path='+encodeURIComponent(i.path)};
+  c.querySelector('.row').appendChild(dl);
   c.onclick=async()=>{const f=await api('/api/file?path='+encodeURIComponent(i.path));$('file-view').textContent=f.content};
   $('file-list').appendChild(c)})}
 let settings={};
 async function loadSettings(){const d=await api('/api/settings');settings=d.settings;
- for(const k of['ollama_url','temperature','num_ctx','webhook_url'])$('s-'+k).value=settings[k]??'';
+ for(const k of['ollama_url','temperature','num_ctx','webhook_url','agent_name','avatar_emoji'])$('s-'+k).value=settings[k]??''; applyIdentity(); loadMemoryList();
  for(const k of['think','approval_mode','sandbox_backend','sandbox_network'])$('s-'+k).value=String(settings[k]);
  await loadModels()}
 async function loadModels(){try{const d=await api('/api/models');const sel=$('s-model');sel.innerHTML='';
@@ -353,9 +446,9 @@ async function saveSettings(){const body={ollama_url:$('s-ollama_url').value,mod
  temperature:parseFloat($('s-temperature').value),num_ctx:parseInt($('s-num_ctx').value),
  think:$('s-think').value==='true',approval_mode:$('s-approval_mode').value,
  sandbox_backend:$('s-sandbox_backend').value,sandbox_network:$('s-sandbox_network').value==='true',
- webhook_url:$('s-webhook_url').value};
+ webhook_url:$('s-webhook_url').value,agent_name:$('s-agent_name').value,avatar_emoji:$('s-avatar_emoji').value,feed_brief:settings.feed_brief};
  const d=await api('/api/settings',{method:'POST',body:JSON.stringify(body)});settings=d.settings;
- toast('保存した（モデル: '+settings.model+'）');refreshStatus()}
+ toast('保存した（モデル: '+settings.model+'）');refreshStatus();applyIdentity()}
 async function testOllama(){try{const d=await api('/api/test-ollama',{method:'POST',body:'{}'});
  toast(d.ok?'接続OK・モデル有り':'接続OKだがモデル無し')}catch(e){toast('接続失敗: '+e.message)}}
 async function importZip(){const f=$('import-file').files[0];if(!f){toast('ZIPを選んで');return}
@@ -390,9 +483,57 @@ function connectEvents(){const es=new EventSource('/api/events');
   if(Notification.permission==='granted')new Notification('⏰ '+d.title,{body:d.body||''});loadMessages()});
  es.addEventListener('notify',e=>{const d=JSON.parse(e.data);
   if(Notification.permission==='granted')new Notification(d.title,{body:d.body||''})});
+ es.addEventListener('feed_changed',()=>{if($('view-feed').classList.contains('active'))loadFeed()});
+ es.addEventListener('ideas_changed',()=>{if($('view-ideas').classList.contains('active'))loadIdeas()});
  es.addEventListener('reminders_changed',()=>{if($('view-reminders').classList.contains('active'))loadReminders()});
  es.onerror=()=>{es.close();setTimeout(connectEvents,3000)}}
-async function init(){refreshStatus();try{await loadSessions();loadApprovals();connectEvents()}
+
+function applyIdentity(){if(!settings)return;
+ if(settings.agent_name){document.querySelector('.namepill').textContent=settings.agent_name;
+  document.querySelector('.sheetname').textContent=settings.agent_name;
+  document.querySelector('#sidebar h1').textContent=settings.agent_name;document.title=settings.agent_name}
+ if(settings.avatar_emoji){document.querySelector('.avatar').textContent=settings.avatar_emoji;
+  document.querySelector('.bigavatar').textContent=settings.avatar_emoji}}
+async function loadFeed(){try{const d=await api('/api/feed');
+ $('feed-brief').value=d.brief||'';const box=$('feed-list');box.innerHTML='';
+ if(!d.posts.length)box.innerHTML='<p class="muted">まだ投稿がない。「今すぐ1本書く」か、定期実行リマインダーで生成できる。</p>';
+ d.posts.forEach(post=>{const c=document.createElement('div');c.className='card';
+  c.innerHTML='<b></b><div class="muted"></div><p style="white-space:pre-wrap"></p><button class="btn">削除</button>';
+  c.querySelector('b').textContent=post.title;
+  c.querySelector('.muted').textContent=new Date(post.created*1000).toLocaleString();
+  c.querySelector('p').textContent=post.body;
+  c.querySelector('button').onclick=async()=>{
+   await api('/api/feed/delete',{method:'POST',body:JSON.stringify({id:post.id})});loadFeed()};
+  box.appendChild(c)})}catch(e){toast('フィード取得失敗')}}
+async function saveBrief(){settings.feed_brief=$('feed-brief').value;
+ await api('/api/settings',{method:'POST',body:JSON.stringify({feed_brief:settings.feed_brief})});
+ toast('ブリーフ保存した')}
+async function genFeed(){await api('/api/feed/generate',{method:'POST',body:'{}'});
+ toast('生成中…終わったら通知する')}
+async function loadIdeas(){try{const d=await api('/api/ideas');const box=$('idea-list');box.innerHTML='';
+ if(!d.ideas.length)box.innerHTML='<p class="muted">まだアイデアがない。</p>';
+ d.ideas.forEach(idea=>{const c=document.createElement('div');c.className='card';
+  c.innerHTML='<b></b><p style="white-space:pre-wrap"></p><button class="btn primary">やってみる</button> <button class="btn">興味なし</button>';
+  c.querySelector('b').textContent='💡 '+idea.title;c.querySelector('p').textContent=idea.body||'';
+  const[run,dis]=c.querySelectorAll('button');
+  run.onclick=async()=>{const r=await api('/api/ideas/run',{method:'POST',body:JSON.stringify({id:idea.id})});
+   session=r.session;await loadSessions();loadMessages();show('chat')};
+  dis.onclick=async()=>{await api('/api/ideas/dismiss',{method:'POST',body:JSON.stringify({id:idea.id})});loadIdeas()};
+  box.appendChild(c)})}catch(e){toast('アイデア取得失敗')}}
+async function genIdeas(){await api('/api/ideas/generate',{method:'POST',body:'{}'});
+ toast('提案中…')}
+async function loadMemoryList(){try{const d=await api('/api/memory');const sel=$('mem-file');
+ sel.innerHTML='';d.files.forEach(f=>{const o=document.createElement('option');
+  o.value=o.textContent=f;sel.appendChild(o)})}catch(e){}}
+async function loadMemoryFile(){const f=$('mem-file').value;if(!f)return;
+ const d=await api('/api/memory?file='+encodeURIComponent(f));$('mem-content').value=d.content}
+async function saveMemoryFile(){await api('/api/memory/save',{method:'POST',
+ body:JSON.stringify({file:$('mem-file').value,content:$('mem-content').value})});toast('メモリ保存した')}
+async function deleteMemoryFile(){if(!confirm('このメモリファイルを忘れる？'))return;
+ await api('/api/memory/delete',{method:'POST',body:JSON.stringify({file:$('mem-file').value})});
+ $('mem-content').value='';loadMemoryList();toast('忘れた')}
+
+async function init(){refreshStatus();try{await loadSessions();loadApprovals();connectEvents();loadSpaces();const s=await api('/api/settings');settings=s.settings;applyIdentity()}
  catch(e){/* login shown */}}
 let activityRuns=[];
 function fmtTime(ts){const d=new Date(ts*1000);let h=d.getHours();const ap=h<12?'am':'pm';
@@ -433,6 +574,7 @@ function openRun(i){const r=activityRuns[i];if(!r)return;
   '<button class="btn" onclick="closeSheet();session=\''+r.session+'\';loadSessions();loadMessages();show(\'chat\')">このチャットを開く</button></p>';
  d.innerHTML=html;d.scrollIntoView()}
 
+if(!(window.SpeechRecognition||window.webkitSpeechRecognition))$('mic').style.display='none';
 init();
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 </script></body></html>

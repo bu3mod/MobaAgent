@@ -8,7 +8,7 @@ import argparse, base64, datetime, hashlib, hmac, html, json, os, pathlib, queue
 import secrets, shutil, sqlite3, subprocess, sys, threading, time, urllib.parse, urllib.request, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-VERSION = "1.0.0"
+VERSION = "1.4.0"
 HOME = pathlib.Path(os.environ.get("MOBA_HOME", pathlib.Path(__file__).resolve().parent.parent / "agent_home"))
 CLIENT_DIR = pathlib.Path(__file__).resolve().parent.parent / "client"
 
@@ -26,6 +26,8 @@ DEFAULT_CONFIG = {
     "webhook_url": "",                   # generic notify webhook (user-supplied; e.g. own relay)
     "timezone": "Asia/Tokyo",
     "agent_name": "MobaAgent",
+    "avatar_emoji": "🤖",
+    "feed_brief": "ユーザーのプロジェクトと目標に役立つ短い記事を書く。新しい視点、進捗の整理、次の一手を提案する。",
 }
 
 # ---------------------------------------------------------------- config / db
@@ -75,6 +77,9 @@ def init_db():
         CREATE TABLE IF NOT EXISTS tasks(id TEXT PRIMARY KEY, title TEXT, state TEXT, note TEXT, created REAL, updated REAL);
         CREATE TABLE IF NOT EXISTS approvals(id TEXT PRIMARY KEY, run TEXT, tool TEXT, args TEXT, state TEXT, created REAL, decided REAL);
         CREATE TABLE IF NOT EXISTS runs(id TEXT PRIMARY KEY, session TEXT, state TEXT, created REAL, finished REAL);
+        CREATE TABLE IF NOT EXISTS feed_posts(id TEXT PRIMARY KEY, title TEXT, body TEXT, created REAL);
+        CREATE TABLE IF NOT EXISTS ideas(id TEXT PRIMARY KEY, title TEXT, body TEXT, state TEXT, created REAL);
+        CREATE TABLE IF NOT EXISTS goal_entries(id TEXT PRIMARY KEY, goal TEXT, body TEXT, created REAL);
         """)
 
 # ---------------------------------------------------------------- events (SSE)
@@ -278,6 +283,52 @@ def tool_http(a):
         return {"status": r.status, "body": r.read(50000).decode(errors="replace")}
 def tool_time(a): return {"now": now_iso(), "epoch": time.time()}
 
+def tool_research(a):
+    """Deep research: search + fetch top sources, return combined text for synthesis."""
+    hits = tool_web_search({"query": a["query"]}).get("results", [])[:4]
+    sources = []
+    for h in hits:
+        try:
+            page = tool_fetch_url({"url": h["url"]})
+            sources.append({"title": h.get("title", ""), "url": h["url"],
+                            "text": page.get("text", "")[:6000]})
+        except Exception as e:
+            sources.append({"title": h.get("title", ""), "url": h["url"], "error": str(e)})
+    return {"query": a["query"], "sources": sources,
+            "note": "Synthesize an answer citing these source URLs."}
+
+DELEGATE_DEPTH = threading.local()
+def tool_delegate(a):
+    """Subagent: run a nested agent in its own session and return its final answer."""
+    depth = getattr(DELEGATE_DEPTH, "n", 0)
+    if depth >= 1:
+        return {"error": "delegate depth limit (subagents cannot delegate further)"}
+    sid = ensure_session("サブエージェント: " + a["task"][:40])
+    DELEGATE_DEPTH.n = depth + 1
+    try:
+        final = run_agent(sid, a["task"], uuid.uuid4().hex[:12], record_user=True)
+    finally:
+        DELEGATE_DEPTH.n = depth
+    return {"subagent_session": sid, "result": final}
+
+def tool_feed_post(a):
+    pid = uuid.uuid4().hex[:12]
+    with DB_LOCK, db() as c:
+        c.execute("INSERT INTO feed_posts VALUES(?,?,?,?)", (pid, a["title"], a["body"], time.time()))
+    emit("feed_changed", {}); return {"id": pid}
+
+def tool_idea_add(a):
+    iid = uuid.uuid4().hex[:12]
+    with DB_LOCK, db() as c:
+        c.execute("INSERT INTO ideas VALUES(?,?,?,?,?)", (iid, a["title"], a.get("body", ""), "open", time.time()))
+    emit("ideas_changed", {}); return {"id": iid}
+
+def ollama_once(prompt):
+    content, _ = ollama_chat([{"role": "system", "content": system_prompt()},
+                              {"role": "user", "content": prompt}], tools=False)
+    return content
+
+
 TOOLS = {
     "shell": (tool_shell, "Run a shell command in the sandbox workspace (/workspace). Anything executable here: build, test, git, python, etc.",
               {"command": {"type": "string"}, "timeout": {"type": "integer"}}, ["command"]),
@@ -303,6 +354,14 @@ TOOLS = {
                      {"url": {"type": "string"}, "method": {"type": "string"}, "json": {"type": "object"},
                       "headers": {"type": "object"}}, ["url"]),
     "current_time": (tool_time, "Current date/time.", {}, []),
+    "research": (tool_research, "Deep research: web search + fetch top sources for synthesis with citations.",
+                 {"query": {"type": "string"}}, ["query"]),
+    "delegate": (tool_delegate, "Delegate a self-contained task to a subagent in its own session; returns its final answer.",
+                 {"task": {"type": "string"}}, ["task"]),
+    "feed_post": (tool_feed_post, "Publish a post to the user's Feed tab.",
+                  {"title": {"type": "string"}, "body": {"type": "string"}}, ["title", "body"]),
+    "idea_add": (tool_idea_add, "Add an idea card to the Ideas tab for the user to run or dismiss.",
+                 {"title": {"type": "string"}, "body": {"type": "string"}}, ["title"]),
 }
 MUTATING = {"shell", "write_file", "http_request", "reminder_create", "reminder_cancel"}
 
@@ -387,13 +446,31 @@ def ollama_chat(messages, tools=True):
             if chunk.get("done"): break
     return content, tool_calls
 
-def run_agent(session, user_text, run_id=None):
+def run_agent(session, user_text, run_id=None, attachments=None, record_user=True):
     run_id = run_id or uuid.uuid4().hex[:12]
     with DB_LOCK, db() as c:
         c.execute("INSERT OR REPLACE INTO runs VALUES(?,?,?,?,?)", (run_id, session, "running", time.time(), None))
-    add_message(session, "user", user_text)
+    if record_user:
+        add_message(session, "user", user_text)
     emit("run_started", {"run": run_id, "session": session})
     messages = [{"role": "system", "content": system_prompt()}] + history(session)
+    if attachments:
+        images, notes = [], []
+        for rel in attachments:
+            try:
+                fp = safe_path(rel, (HOME / "workspace").resolve())
+            except Exception:
+                continue
+            if not fp.exists():
+                continue
+            if fp.suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp") and fp.stat().st_size < 8_000_000:
+                images.append(base64.b64encode(fp.read_bytes()).decode())
+            else:
+                notes.append(f"[添付ファイル: {rel} ({fp.stat().st_size} bytes) — read_fileで読める]")
+        if notes and messages and messages[-1]["role"] == "user":
+            messages[-1]["content"] += "\n" + "\n".join(notes)
+        if images and messages and messages[-1]["role"] == "user":
+            messages[-1]["images"] = images
     final = ""
     try:
         for step in range(int(CONFIG.get("max_tool_steps", 24))):
@@ -505,6 +582,24 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": True, "version": VERSION, "model": CONFIG["model"],
                                    "ollama_url": CONFIG["ollama_url"], "backend": CONFIG["sandbox_backend"],
                                    "kvm": pathlib.Path("/dev/kvm").exists()})
+        if path.startswith("/spaces/"):
+            if not self.authed():
+                return self.send_json({"error": "unauthorized"}, 401)
+            try:
+                fp = safe_path(path[len("/spaces/"):], (HOME / "workspace" / "spaces").resolve())
+            except Exception:
+                return self.send_json({"error": "bad path"}, 400)
+            if fp.is_dir(): fp = fp / "index.html"
+            if not fp.exists():
+                return self.send_json({"error": "not found"}, 404)
+            data = fp.read_bytes()
+            ctype = {".html": "text/html; charset=utf-8", ".js": "text/javascript",
+                     ".css": "text/css", ".json": "application/json",
+                     ".png": "image/png", ".svg": "image/svg+xml"}.get(fp.suffix.lower(),
+                     "application/octet-stream")
+            self.send_response(200); self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(data))); self.end_headers()
+            self.wfile.write(data); return
         if path.startswith("/api/") and not self.authed():
             return self.send_json({"error": "unauthorized"}, 401)
         try:
@@ -551,6 +646,84 @@ class Handler(BaseHTTPRequestHandler):
                                     "final": final[:300], "steps": steps})
                 return self.send_json({"runs": out,
                                        "running": any(r["state"] == "running" for r in out)})
+
+            if path == "/api/feed":
+                with db() as c:
+                    return self.send_json({"posts": [dict(r) for r in c.execute(
+                        "SELECT * FROM feed_posts ORDER BY created DESC LIMIT 100")],
+                        "brief": CONFIG.get("feed_brief", "")})
+            if path == "/api/ideas":
+                with db() as c:
+                    return self.send_json({"ideas": [dict(r) for r in c.execute(
+                        "SELECT * FROM ideas WHERE state='open' ORDER BY created DESC LIMIT 100")]})
+            if path == "/api/search":
+                q = urllib.parse.parse_qs(u.query).get("q", [""])[0]
+                with db() as c:
+                    msgs = [dict(r) for r in c.execute(
+                        "SELECT m.session, m.role, m.content, m.created, s.title AS session_title "
+                        "FROM messages m LEFT JOIN sessions s ON s.id=m.session "
+                        "WHERE m.content LIKE ? ORDER BY m.created DESC LIMIT 50", (f"%{q}%",))]
+                mem = []
+                base = HOME / "memory"
+                if base.exists() and q:
+                    for fp in base.rglob("*.md"):
+                        try: text = fp.read_text(errors="replace")
+                        except Exception: continue
+                        i = text.lower().find(q.lower())
+                        if i >= 0:
+                            mem.append({"file": str(fp.relative_to(base)),
+                                        "excerpt": text[max(0, i - 80):i + 160]})
+                return self.send_json({"messages": msgs, "memory": mem[:20]})
+            if path == "/api/memory":
+                base = (HOME / "memory").resolve()
+                q = urllib.parse.parse_qs(u.query)
+                if "file" in q:
+                    fp = safe_path(q["file"][0], base)
+                    return self.send_json({"file": q["file"][0],
+                        "content": fp.read_text(errors="replace") if fp.exists() else ""})
+                return self.send_json({"files": [str(x.relative_to(base))
+                    for x in sorted(base.rglob("*.md"))] if base.exists() else []})
+            if path == "/api/spaces":
+                base = HOME / "workspace" / "spaces"
+                items = []
+                if base.exists():
+                    for fp in sorted(base.rglob("*.html")):
+                        items.append({"name": str(fp.relative_to(base)),
+                                      "url": "/spaces/" + str(fp.relative_to(base))})
+                return self.send_json({"spaces": items})
+            if path == "/api/download":
+                rel = urllib.parse.parse_qs(u.query)["path"][0]
+                fp = safe_path(rel, (HOME / "workspace").resolve())
+                if not fp.exists() or not fp.is_file():
+                    return self.send_json({"error": "not found"}, 404)
+                data = fp.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition",
+                                 f'attachment; filename="{fp.name}"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers(); self.wfile.write(data); return
+            if path == "/api/export":
+                import io, zipfile as _zf
+                buf = io.BytesIO()
+                with _zf.ZipFile(buf, "w", _zf.ZIP_DEFLATED) as z:
+                    for sub in ("memory", "workspace"):
+                        base = HOME / sub
+                        if base.exists():
+                            for fp in base.rglob("*"):
+                                if fp.is_file() and fp.stat().st_size < 50_000_000:
+                                    z.write(fp, f"{sub}/{fp.relative_to(base)}")
+                    if (HOME / "moba.db").exists():
+                        z.write(HOME / "moba.db", "moba.db")
+                    if (HOME / "config.json").exists():
+                        z.write(HOME / "config.json", "config.json")
+                data = buf.getvalue()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/zip")
+                self.send_header("Content-Disposition",
+                                 'attachment; filename="mobaagent-export.zip"')
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers(); self.wfile.write(data); return
             if path == "/api/reminders": return self.send_json(tool_reminder_list({}))
             if path == "/api/tasks": return self.send_json(tool_task({"action": "list"}))
             if path == "/api/approvals":
@@ -584,6 +757,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"error": "bad token"}, 401)
             if not self.authed(): return self.send_json({"error": "unauthorized"}, 401)
             if path == "/api/import": return self.import_upload()
+            if path == "/api/upload": return self.upload_file()
             data = self.body_json()
             if path == "/api/sessions":
                 sid = uuid.uuid4().hex[:12]
@@ -601,10 +775,83 @@ class Handler(BaseHTTPRequestHandler):
                     c.execute("UPDATE sessions SET title=? WHERE id=?",
                               (str(data.get("title") or "無題")[:120], data["id"]))
                 return self.send_json({"ok": True})
+
+            if path == "/api/feed/generate":
+                def gen_feed():
+                    try:
+                        brief = CONFIG.get("feed_brief", "")
+                        text = ollama_once(
+                            "フィード記事を1本書いて。指示: " + brief +
+                            "\n形式: 1行目にタイトル、空行のあと本文（300〜600字）。前置き不要。")
+                        lines = text.strip().split("\n", 1)
+                        title = lines[0].lstrip("# ").strip()[:120] or "フィード"
+                        body = lines[1].strip() if len(lines) > 1 else text
+                        tool_feed_post({"title": title, "body": body})
+                        notify("フィード更新", title)
+                    except Exception as e:
+                        emit("feed_changed", {"error": str(e)})
+                threading.Thread(target=gen_feed, daemon=True).start()
+                return self.send_json({"ok": True, "started": True})
+            if path == "/api/feed/delete":
+                with DB_LOCK, db() as c:
+                    c.execute("DELETE FROM feed_posts WHERE id=?", (data["id"],))
+                return self.send_json({"ok": True})
+            if path == "/api/ideas/generate":
+                def gen_ideas():
+                    try:
+                        text = ollama_once(
+                            "ユーザーのために作れるもの・やれることのアイデアを3つ提案して。"
+                            "各行を「タイトル | 説明」の形式で3行だけ。前置き不要。")
+                        for line in text.strip().splitlines():
+                            if "|" in line:
+                                title, body = [x.strip() for x in line.split("|", 1)]
+                                if title: tool_idea_add({"title": title[:120], "body": body})
+                        emit("ideas_changed", {})
+                    except Exception as e:
+                        emit("ideas_changed", {"error": str(e)})
+                threading.Thread(target=gen_ideas, daemon=True).start()
+                return self.send_json({"ok": True, "started": True})
+            if path == "/api/ideas/dismiss":
+                with DB_LOCK, db() as c:
+                    c.execute("UPDATE ideas SET state='dismissed' WHERE id=?", (data["id"],))
+                return self.send_json({"ok": True})
+            if path == "/api/ideas/run":
+                with db() as c:
+                    row = c.execute("SELECT * FROM ideas WHERE id=?", (data["id"],)).fetchone()
+                if not row: return self.send_json({"error": "not found"}, 404)
+                sid = ensure_session(row["title"][:60])
+                prompt = f"このアイデアを実行して: {row['title']}\n{row['body']}"
+                threading.Thread(target=run_agent, args=(sid, prompt, uuid.uuid4().hex[:12]),
+                                 daemon=True).start()
+                with DB_LOCK, db() as c:
+                    c.execute("UPDATE ideas SET state='running' WHERE id=?", (data["id"],))
+                return self.send_json({"ok": True, "session": sid})
+            if path == "/api/goals/entries":
+                if data.get("action") == "add":
+                    eid = uuid.uuid4().hex[:12]
+                    with DB_LOCK, db() as c:
+                        c.execute("INSERT INTO goal_entries VALUES(?,?,?,?)",
+                                  (eid, data["goal"], data["body"], time.time()))
+                    return self.send_json({"id": eid})
+                with db() as c:
+                    return self.send_json({"entries": [dict(r) for r in c.execute(
+                        "SELECT * FROM goal_entries WHERE goal=? ORDER BY created DESC",
+                        (data["goal"],))]})
+            if path == "/api/memory/save":
+                fp = safe_path(data["file"], (HOME / "memory").resolve())
+                fp.parent.mkdir(parents=True, exist_ok=True)
+                fp.write_text(data["content"])
+                return self.send_json({"ok": True})
+            if path == "/api/memory/delete":
+                fp = safe_path(data["file"], (HOME / "memory").resolve())
+                if fp.exists(): fp.unlink()
+                return self.send_json({"ok": True})
             if path == "/api/chat":
                 sid = data.get("session") or ensure_session("メイン")
                 run_id = uuid.uuid4().hex[:12]
-                threading.Thread(target=run_agent, args=(sid, data["text"], run_id), daemon=True).start()
+                threading.Thread(target=run_agent,
+                                 args=(sid, data["text"], run_id, data.get("attachments") or []),
+                                 daemon=True).start()
                 return self.send_json({"run": run_id, "session": sid})
             if path == "/api/approvals/decide":
                 with DB_LOCK, db() as c:
@@ -632,6 +879,25 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"error": "not found"}, 404)
         except Exception as e:
             return self.send_json({"error": f"{type(e).__name__}: {e}"}, 500)
+
+
+    def upload_file(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        name = pathlib.Path(urllib.parse.unquote(self.headers.get("X-Filename", "upload.bin"))).name
+        if n <= 0 or n > 100 * 1024 * 1024:
+            return self.send_json({"error": "bad upload size"}, 400)
+        dest_dir = HOME / "workspace" / "user"
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        dest = dest_dir / name
+        if dest.exists():
+            dest = dest_dir / (dest.stem + "-" + uuid.uuid4().hex[:6] + dest.suffix)
+        remaining = n
+        with open(dest, "wb") as f:
+            while remaining > 0:
+                chunk = self.rfile.read(min(1024 * 1024, remaining))
+                if not chunk: break
+                f.write(chunk); remaining -= len(chunk)
+        return self.send_json({"ok": True, "path": "user/" + dest.name, "bytes": dest.stat().st_size})
 
     def import_upload(self):
         n = int(self.headers.get("Content-Length") or 0)
