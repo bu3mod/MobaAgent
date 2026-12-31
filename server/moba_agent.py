@@ -138,43 +138,53 @@ def run_shell(command, timeout=None):
     backend = CONFIG.get("sandbox_backend", "bwrap")
     ws = workspace()
     if backend == "bwrap" and shutil.which("bwrap"):
-        args = ["bwrap", "--die-with-parent", "--unshare-all"]
-        if CONFIG.get("sandbox_network"): args.append("--share-net")
-        for d in ("/usr", "/etc"):
-            if pathlib.Path(d).exists(): args += ["--ro-bind", d, d]
-        args += ["--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
-                 "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
-                 "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
-                 "--bind", str(ws), "/workspace", "--chdir", "/workspace",
-                 "--setenv", "HOME", "/workspace", "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
-                 "/bin/bash", "-lc", command]
+        def bwrap_args(minimal=False):
+            args = ["bwrap", "--die-with-parent", "--unshare-all"]
+            if CONFIG.get("sandbox_network"): args.append("--share-net")
+            for d in ("/usr", "/etc"):
+                if pathlib.Path(d).exists(): args += ["--ro-bind", d, d]
+            if minimal:
+                args += ["--tmpfs", "/dev"]
+            else:
+                args += ["--proc", "/proc", "--dev", "/dev"]
+            args += ["--tmpfs", "/tmp",
+                     "--symlink", "usr/bin", "/bin", "--symlink", "usr/sbin", "/sbin",
+                     "--symlink", "usr/lib", "/lib", "--symlink", "usr/lib64", "/lib64",
+                     "--bind", str(ws), "/workspace", "--chdir", "/workspace",
+                     "--setenv", "HOME", "/workspace", "--setenv", "PATH", "/usr/local/bin:/usr/bin:/bin",
+                     "/bin/bash", "-lc", command]
+            return args
+        out, err, code = _run_proc(bwrap_args(), ws, timeout)
         # some hosts forbid mounting proc/dev in user namespaces; retry minimal
-        probe = subprocess.run(args, cwd=str(ws), capture_output=True, text=True, timeout=timeout)
-        if probe.returncode != 0 and probe.stderr.startswith("bwrap:"):
-            args = [a for a in args if a not in ("--proc", "/proc", "--dev", "/dev")]
-            # --dev /dev removed above leaves no /dev; add tmpfs dev
-            args[args.index("--tmpfs"):args.index("--tmpfs")] = ["--tmpfs", "/dev"]
-        else:
-            cap = 20000
-            return {"backend": "bwrap", "exit_code": probe.returncode,
-                    "seconds": round(time.time() - started, 2),
-                    "stdout": probe.stdout[-cap:], "stderr": probe.stderr[-cap:]}
+        if code != 0 and err.startswith("bwrap:") and not cancelled():
+            out, err, code = _run_proc(bwrap_args(minimal=True), ws, timeout)
     elif backend == "docker" and shutil.which("docker"):
         args = ["docker", "run", "--rm", "-v", f"{ws}:/workspace", "-w", "/workspace",
                 "--memory", "4g", "--cpus", "4"] + ([] if CONFIG.get("sandbox_network") else ["--network", "none"]) + \
                ["ubuntu:24.04", "bash", "-lc", command]
+        out, err, code = _run_proc(args, ws, timeout)
     else:
         backend = "host"
-        args = ["/bin/bash", "-lc", command]
-    started = time.time()
-    try:
-        p = subprocess.run(args, cwd=str(ws), capture_output=True, text=True, timeout=timeout)
-        out, err, code = p.stdout, p.stderr, p.returncode
-    except subprocess.TimeoutExpired as e:
-        out, err, code = (e.stdout or b"").decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or ""), "TIMEOUT", -1
+        out, err, code = _run_proc(["/bin/bash", "-lc", command], ws, timeout)
     cap = 20000
     return {"backend": backend, "exit_code": code, "seconds": round(time.time() - started, 2),
             "stdout": out[-cap:], "stderr": err[-cap:]}
+
+def _run_proc(args, ws, timeout):
+    proc = subprocess.Popen(args, cwd=str(ws), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    rid = getattr(EVENT_SESSION, "run", None)
+    with ACTIVE_RUNS_LOCK:
+        if rid in ACTIVE_RUNS: ACTIVE_RUNS[rid]["proc"] = proc
+    try:
+        out, err = proc.communicate(timeout=timeout)
+        code = proc.returncode
+        if cancelled(): err = (err or "") + "\n[stopped by user]"
+    except subprocess.TimeoutExpired:
+        proc.kill(); out, err = proc.communicate(); err = "TIMEOUT"; code = -1
+    finally:
+        with ACTIVE_RUNS_LOCK:
+            if rid in ACTIVE_RUNS: ACTIVE_RUNS[rid]["proc"] = None
+    return out or "", err or "", code
 
 # ---------------------------------------------------------------- tools
 def tool_shell(a): return run_shell(a["command"], a.get("timeout"))
@@ -299,6 +309,16 @@ def tool_research(a):
 
 DELEGATE_DEPTH = threading.local()
 EVENT_SESSION = threading.local()
+ACTIVE_RUNS = {}          # run_id -> {"session":..., "cancel": Event, "proc": Popen|None}
+ACTIVE_RUNS_LOCK = threading.Lock()
+def current_cancel():
+    rid = getattr(EVENT_SESSION, "run", None)
+    with ACTIVE_RUNS_LOCK:
+        info = ACTIVE_RUNS.get(rid)
+    return info["cancel"] if info else None
+def cancelled():
+    ev = current_cancel()
+    return bool(ev and ev.is_set())
 SESSION_LOCKS = {}
 SESSION_LOCKS_GUARD = threading.Lock()
 def session_lock(sid):
@@ -442,6 +462,7 @@ def ollama_chat(messages, tools=True):
     content, tool_calls = "", []
     with urllib.request.urlopen(req, timeout=900) as r:
         for line in r:
+            if cancelled(): break
             if not line.strip(): continue
             chunk = json.loads(line)
             msg = chunk.get("message") or {}
@@ -459,6 +480,9 @@ def run_agent(session, user_text, run_id=None, attachments=None, record_user=Tru
 def _run_agent_locked(session, user_text, run_id=None, attachments=None, record_user=True):
     EVENT_SESSION.id = session
     run_id = run_id or uuid.uuid4().hex[:12]
+    EVENT_SESSION.run = run_id
+    with ACTIVE_RUNS_LOCK:
+        ACTIVE_RUNS[run_id] = {"session": session, "cancel": threading.Event(), "proc": None}
     with DB_LOCK, db() as c:
         c.execute("INSERT OR REPLACE INTO runs VALUES(?,?,?,?,?)", (run_id, session, "running", time.time(), None))
     if record_user:
@@ -492,6 +516,8 @@ def _run_agent_locked(session, user_text, run_id=None, attachments=None, record_
         for step in range(int(CONFIG.get("max_tool_steps", 24))):
             content, tool_calls = ollama_chat(messages)
             if content: final = content
+            if cancelled():
+                final = (content + "\n[停止した]").strip(); break
             if not tool_calls:
                 break
             messages.append({"role": "assistant", "content": content, "tool_calls": tool_calls})
@@ -501,6 +527,10 @@ def _run_agent_locked(session, user_text, run_id=None, attachments=None, record_
                 if isinstance(args, str):
                     try: args = json.loads(args)
                     except Exception: args = {}
+                if cancelled():
+                    result = {"error": "stopped by user"}
+                    messages.append({"role": "tool", "content": json.dumps(result)})
+                    continue
                 emit("tool_call", {"run": run_id, "session": session, "tool": name, "args": args})
                 if name not in TOOLS:
                     result = {"error": f"unknown tool {name}"}
@@ -522,9 +552,14 @@ def _run_agent_locked(session, user_text, run_id=None, attachments=None, record_
     except Exception as e:
         final = f"エラー: {type(e).__name__}: {e}\nOllama ({CONFIG['ollama_url']}, model={CONFIG['model']}) を確認してください。"
         emit("error", {"run": run_id, "error": str(e)})
+    if cancelled() and "停止" not in final:
+        final = (final + "\n[停止した]").strip()
     add_message(session, "assistant", final)
     with DB_LOCK, db() as c:
-        c.execute("UPDATE runs SET state='done', finished=? WHERE id=?", (time.time(), run_id))
+        c.execute("UPDATE runs SET state=?, finished=? WHERE id=?",
+                  ("stopped" if cancelled() else "done", time.time(), run_id))
+    with ACTIVE_RUNS_LOCK:
+        ACTIVE_RUNS.pop(run_id, None)
     emit("run_done", {"run": run_id, "session": session, "text": final})
     return final
 
@@ -862,6 +897,18 @@ class Handler(BaseHTTPRequestHandler):
                 fp = safe_path(data["file"], (HOME / "memory").resolve())
                 if fp.exists(): fp.unlink()
                 return self.send_json({"ok": True})
+            if path == "/api/stop":
+                stopped = []
+                with ACTIVE_RUNS_LOCK:
+                    for rid, info in list(ACTIVE_RUNS.items()):
+                        if data.get("session") and info["session"] != data["session"]:
+                            continue
+                        info["cancel"].set()
+                        if info.get("proc"):
+                            try: info["proc"].kill()
+                            except Exception: pass
+                        stopped.append(rid)
+                return self.send_json({"ok": True, "stopped": stopped})
             if path == "/api/chat":
                 sid = data.get("session") or ensure_session("メイン")
                 run_id = uuid.uuid4().hex[:12]
